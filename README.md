@@ -1,5 +1,7 @@
 # TimeTrace · Windows 屏幕时间记录器
 
+**简体中文** · [English](README.en.md)
+
 **今天用了多久电脑？时间花在哪儿？连续坐了多久？** TimeTrace 自动记录前台应用的使用时长，把最常看的数字放在桌面卡片上。无需注册，记录默认保存在本机。
 
 [下载安装包 · Windows x64](https://github.com/Thinkdiff-lw/TimeTrace/releases/latest/download/TimeTrace-Setup-1.0.0.exe) · [浏览器扩展](https://github.com/Thinkdiff-lw/TimeTrace/releases/latest/download/TimeTrace-Reporter.zip) · [使用手册](docs/guide.md) · [版本与校验](https://github.com/Thinkdiff-lw/TimeTrace/releases)
