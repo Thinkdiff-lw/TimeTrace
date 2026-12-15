@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="docs/images/today.png"><img src="docs/images/today.png" width="61%" alt="今日概览，屏幕使用 6 小时 26 分钟，学习目标完成 75%"></a>
-  <a href="docs/images/card.png"><img src="docs/images/card.png" width="36%" alt="深蓝桌面卡片，当前连坐 38 分钟，距离休息还有 22 分钟"></a>
+  <a href="docs/images/card.png"><img src="docs/images/card.png" width="36%" alt="浅色桌面卡片，当前连坐 38 分钟，距离休息还有 22 分钟"></a>
 </p>
 
 **主窗口看全貌，桌面卡片看当下。** 示例中，今天累计用了 6 小时 26 分钟电脑，本轮连续使用了 38 分钟。所有截图均来自模拟记录，点击图片可查看原图。
@@ -37,7 +37,7 @@
 
 | [时间轴 · 这段时间做了什么？](docs/guide.md#timeline) | [时段热力图 · 什么时候最忙？](docs/guide.md#stats) |
 | --- | --- |
-| [![浅色时间轴，按工作、学习和娱乐整理当天的活动](docs/images/timeline.png)](docs/images/timeline.png) | [![深色热力图，按星期和小时查看近 90 天使用规律](docs/images/stats.png)](docs/images/stats.png) |
+| [![浅色时间轴，按工作、学习和娱乐整理当天的活动](docs/images/timeline.png)](docs/images/timeline.png) | [![浅色热力图，按星期和小时查看近 90 天使用规律](docs/images/stats.png)](docs/images/stats.png) |
 | 上午 9:50 到 10:58，三段活动合计 1 小时 5 分钟，以学习为主。 | 近 90 天里，周四上午 10 点是使用高峰，平均用了 47.9 分钟。 |
 
 ## 隐私提醒
