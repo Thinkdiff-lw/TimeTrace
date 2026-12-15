@@ -1,0 +1,32 @@
+# 本机记录、导出与备份
+/data/
+/backups/
+/exports/
+/tests/artifacts/
+*.db
+*.db-*
+*.sqlite*
+*.csv
+*.log
+*.zip
+.env
+.env.*
+
+# 依赖、缓存与构建产物
+.venv*/
+__pycache__/
+*.py[cod]
+.cache/
+.pytest_cache/
+node_modules/
+/build/
+/dist/
+*.exe
+
+
+*.pem
+*.key
+*.pfx
+*.p12
+.vscode/
+.idea/

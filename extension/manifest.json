@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "TimeTrace Reporter",
+  "version": "0.2.0",
+  "description": "把当前活动标签页的网址上报给本地 TimeTrace 记录器（数据只发送到 127.0.0.1，不联网）。",
+  "permissions": ["tabs", "alarms"],
+  "host_permissions": ["http://127.0.0.1:7600/*"],
+  "background": {
+    "service_worker": "background.js"
+  }
+}

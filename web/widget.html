@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>TimeTrace 桌面卡片</title>
+  <script>
+    try {
+      document.documentElement.dataset.widgetTheme =
+        localStorage.getItem('timetrace-theme') === 'dark' ? 'classic-dark' : 'cloud-white';
+    } catch (_) {}
+  </script>
+  <link rel="stylesheet" href="/widget.css">
+</head>
+<body>
+  <main class="widget" id="widget" aria-label="TimeTrace 今日摘要">
+    <header class="widget-head">
+      <div class="drag-strip pywebview-drag-region" aria-hidden="true"></div>
+      <div class="brand"><img src="/icon.ico" alt="" width="22" height="22"><strong>TimeTrace</strong></div>
+      <div class="state" id="state"><i></i><span>正在连接</span></div>
+      <button id="pin-widget" title="始终置顶" aria-label="始终置顶" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 16 16"><path d="M5.2 2.2h5.6M6 2.4v3L4.2 8v1.2h7.6V8L10 5.4v-3M8 9.4v4.4"/></svg>
+      </button>
+      <button id="hide-widget" title="隐藏桌面卡片" aria-label="隐藏桌面卡片">×</button>
+    </header>
+
+    <section class="hero" aria-label="今日有效使用时间">
+      <div><span class="kicker">今天</span><div class="total" id="total">—</div></div>
+      <div class="sit"><span class="kicker">当前连坐</span><strong class="total" id="sit">—</strong></div>
+    </section>
+
+    <section class="day-rhythm" aria-label="24 小时使用轨迹">
+      <div class="hour-bars" id="hour-bars"></div>
+      <div class="hour-axis"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>
+    </section>
+
+    <section class="facts">
+      <div class="fact"><span>主要用途</span><strong id="category">—</strong><small id="category-meta"></small></div>
+      <div class="fact"><span>常用应用</span><strong id="application">—</strong><small id="application-meta"></small></div>
+      <div class="fact browser"><span>常用网站</span><strong id="domain">—</strong><small id="domain-meta"></small></div>
+    </section>
+
+    <footer><span id="date-label">今日摘要</span><span id="interaction-hint">双击打开完整记录</span></footer>
+  </main>
+  <div id="live-card" class="pywebview-drag-region" hidden></div>
+  <script src="/cards.js"></script>
+  <script src="/widget.js"></script>
+</body>
+</html>
