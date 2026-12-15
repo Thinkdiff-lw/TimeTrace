@@ -4,6 +4,13 @@
 
 [下载安装包 · Windows x64](https://github.com/Thinkdiff-lw/TimeTrace/releases/latest/download/TimeTrace-Setup-1.0.0.exe) · [浏览器扩展](https://github.com/Thinkdiff-lw/TimeTrace/releases/latest/download/TimeTrace-Reporter.zip) · [使用手册](docs/guide.md) · [版本与校验](https://github.com/Thinkdiff-lw/TimeTrace/releases)
 
+<p align="center">
+  <a href="docs/images/today.png"><img src="docs/images/today.png" width="61%" alt="今日概览，屏幕使用 6 小时 26 分钟，学习目标完成 75%"></a>
+  <a href="docs/images/card.png"><img src="docs/images/card.png" width="36%" alt="深蓝桌面卡片，当前连坐 38 分钟，距离休息还有 22 分钟"></a>
+</p>
+
+**主窗口看全貌，桌面卡片看当下。** 示例中，今天累计用了 6 小时 26 分钟电脑，本轮连续使用了 38 分钟。所有截图均来自模拟记录，点击图片可查看原图。
+
 ## 第一次使用
 
 1. 下载并运行 **TimeTrace-Setup-1.0.0.exe**，选择自己有写入权限的目录。需要 Windows x64、.NET Framework 4.x 和 Microsoft Edge WebView2 运行时。此版本未签名，安装前请核对发布页校验值。
@@ -25,6 +32,13 @@
 | 换电脑怎么保留数据？ | [备份与迁移](docs/guide.md#backup) | 校验备份、恢复、合并设备记录 |
 
 **只看应用时长，安装主程序就够了。** 想按网站统计，请[安装浏览器扩展](docs/guide.md#browser)。只想用本地分类，无需开启 AI。
+
+## 从一天的活动看到一周的规律
+
+| [时间轴 · 这段时间做了什么？](docs/guide.md#timeline) | [时段热力图 · 什么时候最忙？](docs/guide.md#stats) |
+| --- | --- |
+| [![浅色时间轴，按工作、学习和娱乐整理当天的活动](docs/images/timeline.png)](docs/images/timeline.png) | [![深色热力图，按星期和小时查看近 90 天使用规律](docs/images/stats.png)](docs/images/stats.png) |
+| 上午 9:50 到 10:58，三段活动合计 1 小时 5 分钟，以学习为主。 | 近 90 天里，周四上午 10 点是使用高峰，平均用了 47.9 分钟。 |
 
 ## 隐私提醒
 
