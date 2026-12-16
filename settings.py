@@ -12,6 +12,7 @@ DATA_DIR = paths.data_dir()
 SETTINGS_PATH = os.path.join(DATA_DIR, "settings.json")
 
 DEFAULTS = {
+    "language": "zh-CN",
     "day_start": 0,
     "auto_review": False,
     "home_layout": {}, "aliases": {}, "system_theme": False,
@@ -20,12 +21,17 @@ DEFAULTS = {
     "auto_export_enabled": False,  # 是否每天定时自动导出 CSV
     "auto_export_time": "23:55",   # 每天导出时刻 HH:MM
     "auto_export_dir": "",         # 导出目录（留空 = 程序旁 exports 文件夹）
+    "sedentary_skin": "pill",
     "sedentary_enabled": True,     # 久坐提醒开关
     "sedentary_minutes": 60,       # 分钟：连续使用满这么久开始提醒
     "sedentary_break_minutes": 5,  # 分钟：离开连续超过这么久才算休息，久坐计时清零
     "sedentary_nag_minutes": 10,   # 分钟：提醒后仍不休息，每隔这么久再催一次
     "widget_visible": True,        # 是否显示桌面时间卡片
     "widget_positions": {},
+    "pomodoro_position": "",
+    "pomodoro_theme": "black",
+    "pomodoro_locked": False,
+    "pomodoro_card": False,
     "widget_position": "",        # 桌面卡片位置，格式 x,y；空值使用右下角默认位置
     "widget_on_top": False,        # 桌面卡片是否始终显示在其他窗口上方
     "widget_click_through": False,  # 鼠标穿透卡片；只能从托盘菜单关闭
@@ -34,12 +40,20 @@ DEFAULTS = {
 
 # 各项的校验规则
 def _coerce(key, value):
+    if key == "pomodoro_theme":
+        return value if value in ("black","white","blue") else None
+    if key in ("pomodoro_locked","pomodoro_card"):
+        return value if isinstance(value,bool) else None
+    if key == "language":
+        return value if value in ("zh-CN","en") else None
     if key=="day_start":
         return value if type(value)==int and 0<=value<1440 else None
     if key in ("home_layout","aliases","widget_positions") and isinstance(value,dict):
         return value
     if key in ("auto_review","system_theme"):
         return bool(value)
+    if key == "sedentary_skin":
+        return value if value in ("pill","toast","center") else None
     if key == "idle_threshold":
         try:
             v = int(float(value))
@@ -65,7 +79,7 @@ def _coerce(key, value):
         return None
     if key == "auto_export_dir":
         return "" if value is None else str(value).strip()
-    if key == "widget_position":
+    if key in ("widget_position","pomodoro_position"):
         import re
         value = "" if value is None else str(value).strip()
         if not value:

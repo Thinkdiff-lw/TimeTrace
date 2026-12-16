@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TimeTrace — 电脑时间记录</title>
+<script src="/locale.js"></script>
 <script>
   // 在样式加载前恢复主题，避免桌面窗口启动时闪白。
   try {
@@ -256,6 +257,7 @@
     <button data-view="review"><span>统计</span><small>使用热力图</small></button>
     <button data-view="reports"><span>报告</span><small>周期复盘</small></button>
     <button data-view="records"><span>记录</span><small>找回每个片段</small></button>
+    <button data-view="work"><span>番茄钟</span></button>
     <button data-view="settings"><span>设置</span><small>按你的习惯</small></button>
   </nav>
   <div class="sidebar-bottom">
@@ -403,6 +405,7 @@
   <div id="view-settings" class="app-view" hidden>
     <div class="sec" style="border-top:none; margin-top:6px; padding-top:0;">
       <div class="sec-label"><span class="en">General</span><span class="zh" style="margin-left:auto;">常规</span></div>
+      <div class="set-row"><label class="set-name" for="tt-language" translate="no">语言 / Language</label><select id="tt-language" translate="no"><option value="zh-CN">简体中文</option><option value="en">English</option></select></div>
       <div class="set-row desktop-only" hidden><label class="set-name" for="set-autostart">开机启动</label><input id="set-autostart" type="checkbox"><span class="set-tip">登录电脑后在托盘中启动，不弹出窗口</span></div>
       <div class="set-row desktop-only" hidden><span class="set-name">当前版本</span><span id="release-version"></span></div>
       <div class="set-row desktop-only" hidden><span class="set-name">关闭窗口</span><span class="set-tip">隐藏到托盘并继续记录；停止使用时，在托盘菜单中选择“退出”</span></div>
@@ -479,7 +482,12 @@
       <div class="set-row">
         <label class="set-name">启用久坐提醒</label>
         <input id="set-sed" type="checkbox">
-        <span class="set-tip">连续使用电脑达到上限时，托盘弹通知提醒起身活动</span>
+        <span class="set-tip">连续使用电脑达到上限时，弹窗提醒起身活动</span>
+      </div>
+      <div class="set-row">
+        <label class="set-name" for="sed-skin">提醒皮肤</label>
+        <select id="sed-skin"><option value="pill">顶部胶囊</option><option value="toast">右下角通知</option><option value="center">居中休息卡片</option></select>
+        <button id="sed-preview" type="button">预览提醒</button>
       </div>
       <div class="set-row">
         <label class="set-name">久坐上限</label>
@@ -603,6 +611,14 @@ function renderSettings(d) {
   if (document.activeElement !== sedMin) sedMin.value = s.sedentary_minutes ?? 60;
   if (document.activeElement !== sedNag) sedNag.value = s.sedentary_nag_minutes ?? 10;
   if (document.activeElement !== sedBrk) sedBrk.value = s.sedentary_break_minutes ?? 5;
+  const skin=document.getElementById('sed-skin')
+  if(document.activeElement!==skin)skin.value=s.sedentary_skin||'pill'
+  skin.onchange=()=>setSetting('sedentary_skin',skin.value)
+  document.getElementById('sed-preview').onclick=async()=>{
+    try{
+      if(!await window.pywebview.api.preview_break(skin.value))toast(window.ttLanguage==='en'?'Close the active reminder first':'请先关闭当前提醒')
+    }catch(e){toast(e.message,true)}
+  }
   sed.onchange = () => setSetting('sedentary_enabled', sed.checked);
   sedMin.onchange = () => setSetting('sedentary_minutes', sedMin.value);
   sedNag.onchange = () => setSetting('sedentary_nag_minutes', sedNag.value);
@@ -955,7 +971,7 @@ dateInput.onchange = () => { followToday=false; recordsPage = 1; load(dateInput.
 
 let currentView = 'today';
 const viewInfo = {
-  work:['高级工具','任务与目标','按任务查看跨应用的投入，管理计划和补录。'],
+  work:window.ttLanguage==='en'?['Pomodoro','FOCUS','']:['番茄钟','FOCUS',''],
   calendar:['时间轴','活动回顾','看一天的主要活动，切换日或周可精确编辑。'],
   review:['统计','分布与变化','按所选统计日查看。'],
   reports:['报告','本地复盘','预览、复制或保存为 Markdown。'],
@@ -976,7 +992,7 @@ function showView(view) {
   window.reviewRefresh?.();window.workRefresh?.();
   document.querySelectorAll('.app-view').forEach(el => { el.hidden = el.id !== 'view-' + v; });
   document.querySelectorAll('[data-view]').forEach(el => {
-    const selected = el.dataset.view === (v==='work'?'settings':v);
+    const selected = el.dataset.view === v;
     el.classList.toggle('active', selected);
     if (selected) el.setAttribute('aria-current', 'page'); else el.removeAttribute('aria-current');
   });
@@ -984,8 +1000,8 @@ function showView(view) {
   document.getElementById('view-title').textContent = title;
   document.getElementById('view-eyebrow').textContent = eyebrow;
   document.getElementById('view-subtitle').textContent = subtitle;
-  document.querySelector('.date-controls').hidden = v === 'settings';
-  document.getElementById('export').hidden = v === 'settings';
+  document.querySelector('.date-controls').hidden = v === 'settings' || v === 'work';
+  document.getElementById('export').hidden = v === 'settings' || v === 'work';
   history.replaceState(null, '', '#' + v);
   window.scrollTo(0, 0);
   if(v==='settings'||v==='work')document.querySelector('.page-scroll').scrollTop=0;
@@ -1010,7 +1026,7 @@ document.getElementById('export-now').onclick = async () => {
     msg.textContent = r.ok ? ('已导出：' + r.path) : ('导出失败：' + (r.error || ''));
   } catch (e) { msg.textContent = '导出失败'; }
 };
-document.querySelectorAll('[data-view]').forEach(el => el.addEventListener('click', () => showView(el.dataset.view)));
+document.querySelectorAll('[data-view]').forEach(el => el.addEventListener('click', () => el.dataset.view==='work' && window.openWork ? window.openWork('番茄钟') : showView(el.dataset.view)));
 window.addEventListener('hashchange', () => showView(location.hash.slice(1)));
 document.addEventListener('click', event => {
   const el = event.target.closest('[data-action]');
@@ -1036,7 +1052,10 @@ document.addEventListener('change', event => {
 <script src="/overview.js"></script>
 <script src="/timeline.js"></script>
 <script src="/desktop.js"></script>
+<script src="/reports.js"></script>
 <script src="/review.js"></script>
+<script src="/cards.js"></script>
+<script src="/card-editor.js"></script>
 <script src="/work.js"></script>
 <script src="/ai.js"></script>
 <script src="/stage.js"></script>

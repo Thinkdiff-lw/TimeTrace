@@ -13,6 +13,28 @@ _lock = threading.RLock()
 _icons = {}
 
 
+FIELDS=('screen','sitting','chart','apps','focus','rounds','goal','breaks')
+
+
+def layout_defaults():
+    return dict(fields=list(FIELDS[:6]), scale=100, opacity=95, locked=False, theme='浅色')
+
+
+def validate_layout(value):
+    if not isinstance(value,dict):
+        raise ValueError('Invalid card layout')
+    fields=value.get('fields')
+    if not isinstance(fields,list) or not fields or any(k not in FIELDS for k in fields):
+        raise ValueError('请选择要显示的内容')
+    for k,low,high in [('scale',65,140),('opacity',0,100)]:
+        if type(value.get(k))!=int or not low<=value[k]<=high:
+            raise ValueError('Invalid card size or opacity')
+    if type(value.get('locked'))!=bool or value.get('theme') not in OPTIONS['主题']:
+        raise ValueError('Invalid theme or position lock')
+    return dict(fields=[k for k in FIELDS if k in fields],scale=value['scale'],
+                opacity=value['opacity'],locked=value['locked'],theme=value['theme'])
+
+
 def preferences(**changes):
     with _lock:
         path = Path(paths.data_dir()) / 'card-display.json'
@@ -30,7 +52,13 @@ def preferences(**changes):
         for key, value in [('x',64), ('y',90), ('top',True)]:
             if type(prefs.get(key)) != type(value):
                 prefs[key] = value
+        try:
+            prefs['layout']=validate_layout(prefs.get('layout'))
+        except ValueError:
+            prefs['layout']=layout_defaults()
         if changes:
+            if 'layout' in changes:
+                changes['layout']=validate_layout(changes['layout'])
             action = changes.pop('cycle', None)
             if action in OPTIONS:
                 values = OPTIONS[action]

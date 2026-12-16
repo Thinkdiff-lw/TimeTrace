@@ -293,6 +293,8 @@ class _Handler(BaseHTTPRequestHandler):
         body = content if isinstance(content, bytes) else content.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
+        if self.path == "/locale.js":
+            self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -403,7 +405,16 @@ class _Handler(BaseHTTPRequestHandler):
         parsed = urlparse(self.path)
         path = parsed.path
 
-        static_files = {"/overview.js": ("overview.js","text/javascript; charset=utf-8"),"/ai.js": ("ai.js","text/javascript; charset=utf-8"),"/cards.js": ("cards.js","text/javascript; charset=utf-8"),"/work.js": ("work.js","text/javascript; charset=utf-8"),"/review.js": ("review.js","text/javascript; charset=utf-8"),"/timeline.js": ("timeline.js","text/javascript; charset=utf-8"),"/stage.js": ("stage.js","text/javascript; charset=utf-8"),"/app.css": ("app.css", "text/css; charset=utf-8"),
+        if path == "/locale.js":
+            import localization
+            en = localization.english()
+            header = "window.ttLanguage=" + json.dumps("en" if en else "zh-CN") + ";"
+            if en:
+                header += "window.ttEnglish=" + json.dumps(localization.catalog(), ensure_ascii=False) + ";"
+            with open(os.path.join(WEB_DIR,"locale.js"),"rb") as f:
+                self._send(200,header.encode("utf8")+f.read(),"text/javascript; charset=utf-8")
+            return
+        static_files = {"/break.html": ("break.html","text/html; charset=utf-8"),"/stretch.png": ("stretch.png","image/png"),"/reports.js": ("reports.js","text/javascript; charset=utf-8"),"/card-editor.js": ("card-editor.js","text/javascript; charset=utf-8"),"/pomodoro.html": ("pomodoro.html","text/html; charset=utf-8"),"/overview.js": ("overview.js","text/javascript; charset=utf-8"),"/ai.js": ("ai.js","text/javascript; charset=utf-8"),"/cards.js": ("cards.js","text/javascript; charset=utf-8"),"/work.js": ("work.js","text/javascript; charset=utf-8"),"/review.js": ("review.js","text/javascript; charset=utf-8"),"/timeline.js": ("timeline.js","text/javascript; charset=utf-8"),"/stage.js": ("stage.js","text/javascript; charset=utf-8"),"/app.css": ("app.css", "text/css; charset=utf-8"),
                         "/desktop.js": ("desktop.js", "text/javascript; charset=utf-8"),
                         "/widget.css": ("widget.css", "text/css; charset=utf-8"),
                         "/widget.js": ("widget.js", "text/javascript; charset=utf-8")}

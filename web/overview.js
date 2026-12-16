@@ -5,6 +5,7 @@ const navPaths={
  review:'M4 20V9 M10 20V3 M16 20V12 M22 20V6',
  reports:'M5 3h10l4 4v14H5z M14 3v6h5 M9 13h6 M9 17h4',
  records:'M19 11a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M17 17l5 5',
+ work:'M9 2h6 M12 2v3 M18 7l2-2 M12 13V8 M20 13a8 8 0 1 1-16 0 8 8 0 1 1 16 0',
  settings:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10 M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M17 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M11 18a2 2 0 1 1-4 0 2 2 0 1 1 4 0'
 }
 document.querySelectorAll('.side-nav button').forEach(b=>{
@@ -20,7 +21,7 @@ function renderHomeCards(d){
  const get=id=>document.getElementById(id)
  const today=d.date===todayStr(),h=new Date().getHours()
  get('welcome').textContent=today?(h<6?'夜深了':h<12?'早上好':h<14?'中午好':h<18?'下午好':'晚上好'):'当日概览'
- get('welcome').dataset.date=new Date(d.date+'T12:00:00').toLocaleDateString('zh-CN',{weekday:'long',month:'long',day:'numeric'})
+ get('welcome').dataset.date=new Date(d.date+'T12:00:00').toLocaleDateString(document.documentElement.lang,{weekday:'long',month:'long',day:'numeric'})
  const live=today&&d.tracker?.health==='running'&&!d.tracker.paused&&!d.tracker.locked&&!d.tracker.excluded
  get('usage-state').textContent=live?'● 实时':''
  get('mini-hours').innerHTML=(d.hours||[]).map((v,i)=>'<i title="'+i+' 时 · '+fmt(v)+'" style="height:'+Math.max(4,Math.min(100,v/36))+'%" class="'+(v?'used':'')+'"></i>').join('')
@@ -39,7 +40,7 @@ function renderDateWeek(key){
  const d=new Date(key+'T12:00:00')
  if(!week||isNaN(d))return
  d.setDate(d.getDate()-(d.getDay()+6)%7)
- week.innerHTML=Array.from('一二三四五六日',(label,i)=>{
+ week.innerHTML=Array.from(window.ttLanguage==='en'?['Mon','Tue','Wed','Thu','Fri','Sat','Sun']:'一二三四五六日',(label,i)=>{
    const day=new Date(d);day.setDate(day.getDate()+i)
    const k=todayStr(day)
    return '<button data-date="'+k+'" aria-pressed="'+(key===k)+'"><small>'+label+'</small>'+day.getDate()+'</button>'

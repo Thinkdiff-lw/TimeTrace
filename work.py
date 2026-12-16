@@ -267,26 +267,49 @@ def remaining(timer,now):
     return max(0,timer['left']-(max(0,now-timer['since']) if timer['running'] else 0))
 
 
+def pomodoro_today(db,now):
+    """Count natural completions and clip running intervals to the configured day."""
+    start,end=activity.day_bounds_ms(activity.day_label(now))
+    total=count=0
+    prev=None
+    def segment(t,until):
+        return max(0,min(until,end,t['since']+t['left'])-max(start,t['since']))
+    # Include the last transition before midnight for an ongoing round.
+    query="""SELECT body FROM tt_work WHERE kind='timer' AND seq>=COALESCE(
+        (SELECT max(seq) FROM tt_work WHERE kind='timer' AND stamp<?),0) ORDER BY seq"""
+    for body, in db.execute(query,(start,)):
+        event=json.loads(body)
+        if prev and prev['id']==event['id']:
+            total+=segment(prev,min(now,event['since']))
+            finish=prev['since']+prev['left']
+            if event['action'] in ('到时','锁屏暂停') and not event['left'] and start<=finish<end and finish<=now:
+                count+=1
+        prev=event if event['kind']=='开始' and event['running'] else None
+    if prev:
+        total+=segment(prev,now)
+    return dict(count=count,ms=total)
+
+
 def timer_action(db,cfg,op,now,p=None):
     t=cfg.get('timer')
-    if op not in ('开始','休息','继续','暂停','到时','锁屏暂停','重启','结束'):
+    if op not in ('开始','休息','继续','暂停','修改','到时','锁屏暂停','重启','结束'):
         raise ValueError('无效的计时操作')
     if op in ('开始','休息'):
         if t and t['left']:
             raise ValueError('请先结束当前轮次')
-        if op=='开始' and not cfg.get('current'):
-            raise ValueError('请先开始一个任务')
         minutes=positive(p['minutes'],1440)
         t=dict(id=uid(),kind=op,task=cfg.get('current',''),left=round(minutes*MIN),
-               started=now,since=now,running=True,checkpoint=now)
+               started=now,since=now,running=True,checkpoint=now,duration=round(minutes*MIN))
     elif t:
         t=dict(t)
         if op=='重启':
             now=t['checkpoint']
         t.update(left=remaining(t,now),running=False,since=now,checkpoint=now)
+        if op=='修改':
+            t['left']=round(positive(p['minutes'],1440)*MIN)
+            t['duration']=t['left']
+            t['running']=cfg['timer']['running']
         if op=='继续':
-            if t['task']!=cfg.get('current',''):
-                raise ValueError('请先恢复原任务')
             t['running']=True
         if op=='结束':
             t['left']=0
@@ -325,6 +348,10 @@ def read(db,p,cfg,now):
                computer=sum(r['active_ms'] for r in rows),union=union(a,b,rows+extra),
                goals=[status(g,rows+extra) for g in items(db,'goal') if planned(d,g['schedule'])],
                personal=Counter(),targets=[],plans=[],sessions=[])
+    if p.get('tab')=='任务':
+        state['recent']=next((tid for tid, in db.execute(
+            "SELECT task FROM tt_switch WHERE task<>'' ORDER BY stamp DESC,id DESC")
+            if tid in tasks and not tasks[tid].get('archived')), '')
     for r in rows+extra:
         state['personal'][r['category']]+=r['active_ms']
     events=list(db.execute('SELECT start,end,state FROM tt_events WHERE end>=? AND start<=?',(a,b)))
@@ -362,14 +389,43 @@ def command(db,p,now=None):
         raise ValueError('请选择未归档的任务')
     if pid and pid not in projects:
         raise ValueError('项目不存在')
+    if op=='card_timer':
+        minutes=p.get('minutes',0)
+        if type(minutes)!=int or minutes not in (0,15,25,45,60):
+            raise ValueError('Invalid preset')
+        timer=cfg.get('timer')
+        if timer and minutes:
+            return dict(busy=True)
+        action=('暂停' if timer['running'] else '继续') if timer else '开始'
+        result=timer_action(db,cfg,action,now,dict(minutes=minutes or 25))
+        return dict(running=result['running'],busy=False)
     if op=='pulse':
-        return dict(timer=cfg.get('timer'),now=now,candidate=cfg.get('candidate') if cfg.get('prompt') else None)
+        result=dict(timer=cfg.get('timer'),now=now,candidate=cfg.get('candidate') if cfg.get('prompt') else None)
+        if p.get('stats'):
+            result['focus']=pomodoro_today(db,now)
+        return result
     if op=='dismiss':
         if cfg.get('candidate')==p['range']:
             ledger.put(db,'candidate',None)
         return True
     if op=='read':
         return read(db,p,cfg,now)
+    if op=='quick_start':
+        name=valid_name(p['name'])
+        if cfg.get('current'):
+            raise ValueError('请先结束当前任务')
+        if cfg.get('timer'):
+            if not p.get('finish'):
+                raise ValueError('请确认结束番茄轮次')
+            timer_action(db,cfg,'结束',now)
+        tid=next((k for k,t in tasks.items() if not t.get('project') and
+                  not t.get('archived') and t['name']==name),None)
+        if not tid:
+            tid=uid()
+            tasks[tid]=dict(name=name,project='',category='',tags=[])
+            ledger.put(db,'tasks',tasks)
+        switch(db,tid,now)
+        return tid
     if op=='project':
         name=valid_name(p['name'])
         if name in projects.values():
@@ -413,12 +469,14 @@ def command(db,p,now=None):
         ledger.put(db,'focus',value)
         save(db,'threshold',dict(value,id=uid()))
     elif op=='timer':
+        if p.get('timer_id') and p['timer_id']!=(cfg.get('timer') or {}).get('id'):
+            raise ValueError('计时已结束')
         return timer_action(db,cfg,p['action'],now,p)
     elif op=='prompt':
         ledger.put(db,'prompt',bool(p['value']))
         ledger.put(db,'candidate',None)
     elif op=='widget':
-        if p['mode'] not in ('小号','中号','大号','原版','极简','学习','综合','透明文字'):
+        if p['mode'] not in ('小号','中号','大号','自定义','原版','极简','学习','综合','透明文字'):
             raise ValueError('组件模式无效')
         ledger.put(db,'widget_mode',p['mode'])
     elif op=='void':
@@ -534,7 +592,7 @@ def widget(path,live,mode=None):
         mode=mode or cfg.get('widget_mode','大号')
         private=live.get('locked') or live.get('excluded') or live.get('health')!='running'
         result=dict(mode=mode,hidden=bool(private),limit=settings.get('sedentary_minutes',60)*60)
-        if mode in ('大号','中号','小号'):
+        if mode in ('大号','中号','小号','自定义'):
             import goals,dashboard
             k=activity.day_label()
             import card_options
@@ -549,19 +607,25 @@ def widget(path,live,mode=None):
                 hours=[[day.card_hours_index[h,c]/1000 for c in range(4)] for h in range(24)],
                 rest=dict(stale=stats.get('stale',True),sit_s=stats.get('sit_s',0),breaks=stats.get('breaks',0)))
             card=result['card']
+            timer=cfg.get('timer')
+            card['timerStatus']=('running' if timer['running'] else 'paused') if timer else 'idle'
+            if (mode=='自定义' or settings.get('pomodoro_card',False)) and not private:
+                card['focus']=pomodoro_today(db,ledger.now())
             card.update(options=card_options.preferences(),icons=card_options.icons(card['apps']),
                         work=day.cats['工作']/1000,
                         previous=[prior.total/1000,prior.cats['学习']/1000,prior.cats['工作']/1000],
                         limit=result['limit'] if settings.get('sedentary_enabled',True) else 0)
+            if mode=='自定义':
+                opts=card['options']
+                opts['custom']=True
+                opts['主题']=opts['layout']['theme']
+                opts['透明度']=opts['layout']['opacity']
+                opts['主指标']='屏幕时间'
             return result
         if private or mode not in ('学习','综合'):
             return result
-        tid=cfg.get('current','')
-        task=cfg.get('tasks',{}).get(tid,{})
-        goals=items(db,'goal')
+        category='学习' if mode=='学习' else '工作'
     k=activity.day_label()
     current=performance.daily(path,[k])[k]
-    goal=next((x for x in goals if x['project']==task.get('project') and planned(date.fromisoformat(k),x['schedule'])),None)
-    result.update(name=task.get('name','未选任务'),ms=current.tasks[tid],
-                  goal=goal['direction']+str(round(goal['target']/MIN))+' 分钟' if goal else '')
+    result.update(name=category,ms=current.cats[category],goal='')
     return result

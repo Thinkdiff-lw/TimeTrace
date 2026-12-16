@@ -44,7 +44,7 @@ node tests/test_extension.cjs
 | activity_data.py、performance.py | 统计日边界、时长分配和汇总 |
 | dashboard.py、web/ | 本机面板与用户界面 |
 | browser_server.py、extension/ | 浏览器当前标签页上报 |
-| review.py、work.py、ai_assist.py | 复盘、任务和可选 AI |
+| review.py、work.py、ai_assist.py | 周报、月报、番茄钟和可选 AI |
 | snapshots.py、transfer.py | 备份、恢复与设备合并 |
 | packaging/ | 安装器与安装自检 |
 

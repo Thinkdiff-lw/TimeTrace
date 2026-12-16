@@ -49,6 +49,7 @@ import dashboard
 import tracker
 import controls
 import snapshots
+import localization
 import goals
 import settings
 import paths
@@ -267,7 +268,7 @@ def _run_tray(icon, owner):
 
 
 def _pause_text(item):
-    return "恢复记录" if pause_event.is_set() else "暂停记录"
+    return localization.label("恢复记录" if pause_event.is_set() else "暂停记录")
 
 
 def _sedentary_checked(item):
@@ -291,7 +292,7 @@ def _widget_theme_checked(theme):
 
 def _widget_theme_menu():
     return pystray.Menu(*(
-        pystray.MenuItem(label, _select_widget_theme(theme),
+        pystray.MenuItem(localization.label(label), _select_widget_theme(theme),
                          checked=_widget_theme_checked(theme), radio=True)
         for theme, label in WIDGET_THEME_LABELS
     ))
@@ -303,36 +304,68 @@ def _widget_mode(mode):
         work.call(dashboard.DB_PATH,dict(op='widget',mode=mode))
         if desktop and desktop.widget:
             desktop.widget.evaluate_js('refresh()')
-    return pystray.MenuItem(mode,choose)
+    return pystray.MenuItem(localization.label(mode),choose)
+
+
+def start_focus(minutes):
+    def start(icon,item):
+        import work
+        if not desktop or stop_event.is_set():
+            return
+        try:
+            try:
+                work.call(dashboard.DB_PATH,dict(op='timer',action='开始',minutes=minutes))
+            except ValueError:
+                if not work.call(dashboard.DB_PATH,dict(op='pulse'))['timer']:
+                    raise
+                icon.notify('Timer already active' if localization.english() else '已有计时，已保留当前进度','TimeTrace')
+            desktop.show_pomodoro()
+            if desktop.is_widget_visible():
+                desktop._post_script(desktop.widget,'refresh()')
+            desktop._post_script(desktop.window,'window.refreshPomodoro?.()')
+        except Exception:
+            logging.getLogger('timetrace').exception('Timer shortcut failed')
+            desktop.show('work')
+    return pystray.MenuItem(str(minutes)+(' min' if localization.english() else ' 分钟'),start)
+
+
+def pomodoro_menu():
+    return pystray.Menu(*[start_focus(n) for n in (15,25,45,60)],pystray.Menu.SEPARATOR,
+        pystray.MenuItem('Open timer' if localization.english() else '打开番茄钟',lambda icon,item:desktop.show('work')))
 
 
 def build_menu():
     return pystray.Menu(
-        pystray.MenuItem("打开 TimeTrace", on_open, default=True),
-        pystray.MenuItem("设置", on_settings),
-        pystray.MenuItem("显示桌面卡片", on_widget, checked=_widget_checked),
-        pystray.MenuItem("卡片鼠标穿透", on_widget_click_through, checked=_widget_click_through_checked),
-        pystray.MenuItem("卡片主题", _widget_theme_menu()),
-        pystray.MenuItem("卡片模式",pystray.Menu(*[_widget_mode(x) for x in ('大号','中号','小号','原版','极简','学习','综合','透明文字')])),
+        pystray.MenuItem(localization.label("打开 TimeTrace"), on_open, default=True),
+        pystray.MenuItem(localization.label("设置"), on_settings),
+        pystray.MenuItem(localization.label("番茄钟"),pomodoro_menu()),
+        pystray.MenuItem(localization.label("显示桌面卡片"), on_widget, checked=_widget_checked),
+        pystray.MenuItem(localization.label("卡片鼠标穿透"), on_widget_click_through, checked=_widget_click_through_checked),
+        pystray.MenuItem(localization.label("卡片主题"), _widget_theme_menu()),
+        pystray.MenuItem(localization.label("卡片模式"),pystray.Menu(*[_widget_mode(x) for x in ('大号','中号','小号','自定义','原版','极简','学习','综合','透明文字')])),
         pystray.MenuItem(_pause_text, on_pause),
-        pystray.MenuItem("久坐提醒", on_sedentary, checked=_sedentary_checked),
-        pystray.MenuItem("开机自启", on_autostart, checked=lambda i: is_autostart()),
+        pystray.MenuItem(localization.label("久坐提醒"), on_sedentary, checked=_sedentary_checked),
+        pystray.MenuItem(localization.label("开机自启"), on_autostart, checked=lambda i: is_autostart()),
         pystray.Menu.SEPARATOR,
-        pystray.MenuItem("退出", on_quit),
+        pystray.MenuItem(localization.label("退出"), on_quit),
     )
 
 
 # ---------- 托盘提示文字随状态更新 ----------
 def _title_updater(icon):
     from util import fmt_hms
+    language = localization.english()
     while not stop_event.is_set():
+        if language != localization.english():
+            language = localization.english()
+            icon.menu = build_menu()
         health = controls.live()
         if health.get("health") == "error":
             icon.title = f"{APP_NAME} · 记录异常，请打开面板查看"
         else:
             mark = "●" if health.get("active") else "○"
             stamp=time.strftime("%H:%M:%S",time.localtime(health.get("sample",0)/1000))
-            icon.title = f"{APP_NAME} {mark} {health.get('state','')} {stamp} {fmt_hms(health.get('active_ms',0)/1000)} {health.get('app','')} {health.get('title','')}"[:60]
+            icon.title = f"{APP_NAME} {mark} {localization.label(health.get('state',''))} {stamp} {fmt_hms(health.get('active_ms',0)/1000)} {health.get('app','')} {health.get('title','')}"[:60]
         stop_event.wait(1)
 
 
@@ -370,10 +403,20 @@ _last_sit_alert=_last_round_alert=float('-inf')
 def round_notice(icon,message):
     global _last_round_alert
     now=time.monotonic()
+    if desktop and message=='专注轮次结束，请起身休息' and not stop_event.is_set():
+        try:
+            desktop._break_notice_until=now+60
+            desktop.show_pomodoro()
+            if desktop.is_widget_visible():
+                desktop._post_script(desktop.widget,'refresh()')
+            _last_round_alert=now
+            return
+        except Exception:
+            logging.getLogger('timetrace').exception('Unable to show break prompt')
     if now-_last_sit_alert>8:
         _last_round_alert=now
         try:
-            icon.notify(message,'TimeTrace 番茄钟')
+            icon.notify(('Break complete' if message=='休息结束' else 'Focus complete. Take a break.') if localization.english() else message,'TimeTrace Pomodoro' if localization.english() else 'TimeTrace 番茄钟')
         except Exception:
             logging.getLogger('timetrace').exception('轮次提醒未送达')
 
@@ -483,18 +526,31 @@ def _sedentary_loop(icon):
                 rested = False
             longest_s = max(longest_s, sit_s)
 
+            reminder = getattr(desktop, 'reminder', None)
             if settings.get("sedentary_enabled", True):
                 limit_s = float(settings.get("sedentary_minutes", 60)) * 60
                 nag_s = float(settings.get("sedentary_nag_minutes", 10)) * 60
                 threshold = next_alert_s if next_alert_s is not None else limit_s
-                if active and sit_s >= threshold:
+                due = sit_s >= threshold
+                if reminder:
+                    due = reminder.due(now, rested or not sit_s, due)
+                if active and due:
                     first = next_alert_s is None
                     msg = (f"已连续使用电脑 {fmt_hms(sit_s)}，起来活动一下吧！" if first
                            else f"已连续使用电脑 {fmt_hms(sit_s)}，还没休息哦，快起来动一动！")
                     try:
                         global _last_sit_alert
                         if now-_last_round_alert>8:
-                            icon.notify(msg, "TimeTrace 久坐提醒")
+                            if localization.english():
+                                msg = f"You have been active for {int(sit_s//60)} minutes. Time for a break."
+                            delivered = False
+                            if reminder:
+                                try:
+                                    delivered = reminder.show(int(sit_s//60))
+                                except Exception:
+                                    logging.getLogger("timetrace").exception("Break window unavailable")
+                            if not delivered:
+                                icon.notify(msg, "TimeTrace · " + localization.label("久坐提醒"))
                             _last_sit_alert=now
                             alerts += 1
                     except Exception:
@@ -502,6 +558,8 @@ def _sedentary_loop(icon):
                     next_alert_s = sit_s + nag_s   # 继续坐着 -> 每隔催促间隔再提醒
             else:
                 next_alert_s = None
+                if reminder:
+                    reminder.due(now, True, False)
 
             # 持久化：按天历史 + 实时快照
             entry = dict(longest_s=longest_s, breaks=breaks, alerts=alerts)
@@ -600,8 +658,8 @@ def main():
                     work.restart(startup)
                     saved=tracker.ledger.config(startup)
                     widget_key=saved.get('widget_key')
-                    if saved.get('resume_task') or saved.get('timer'):
-                        controls.notice+=' 上次任务或番茄钟已暂停，请到“设置 → 高级工具 → 任务与目标”确认是否继续。'
+                    if saved.get('timer'):
+                        controls.notice+=(' Resume your paused timer in Pomodoro.' if localization.english() else ' 番茄钟已暂停，可到“番茄钟”继续。')
                 if Path(dashboard.DB_PATH).exists():
                     with snapshots.readonly(Path(dashboard.DB_PATH)) as db:
                         key=tracker.ledger.config(db).get('key')

@@ -18,7 +18,7 @@ window.setupAssistant=({$,api,button,on,run,dialog,locate,addRule})=>{
     '<label>单次预算 <input id="ai-cap" type="number" min="0" step="any"></label></div></div></div>'+
     button('ai-enable','启用所选功能')+button('ai-stop','停用并撤回')+button('ai-history','最近调用')+
     '<pre id="ai-log"></pre></details>')
-  $('rv-copy').insertAdjacentHTML('beforebegin',button('ai-summary','AI 复盘'))
+  $('rp-menu').insertAdjacentHTML('beforebegin',button('ai-summary','AI 复盘'))
   $('tt-pending').parentElement.insertAdjacentHTML('afterend',button('ai-classify','分类建议'))
   $('view-today').insertAdjacentHTML('afterbegin','<section id="ai-ask-box" class="tt-panel" hidden>'+
     '<div class="ai-row"><input id="ai-question" placeholder="本月学习多久？或 找上周课程" aria-label="个人时间问答">'+

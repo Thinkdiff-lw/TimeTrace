@@ -82,7 +82,7 @@ async function loadRecords() {
     body.innerHTML = result.rows.length ? result.rows.map((r, i) =>
       `<tr><td>${recordBadges(r)}</td><td class="no">${pageMode === 'time' ? hhmm(r.start) : (recordsPage-1)*result.page_size+i+1}</td>` +
       `<td class="t">${fmt(r.seconds)}</td><td class="app">${esc(appLabel(r.app))}</td>` +
-      `<td title="${esc(r.domain)}">${esc(r.title || r.domain || '(无标题)')}</td></tr>`).join('')
+      `<td ${r.title || r.domain ? 'translate="no"' : ''} title="${esc(r.domain)}">${esc(r.title || r.domain || '(无标题)')}</td></tr>`).join('')
       : '<tr><td colspan="5" class="empty">没有找到记录。试试其他日期，或换个关键词。</td></tr>';
     document.getElementById('record-count').textContent = `共 ${result.total} 条`;
     document.getElementById('records-page').textContent = `${result.page} / ${result.pages}`;

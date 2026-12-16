@@ -44,7 +44,7 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
   document.addEventListener('keydown',e=>{
     if(e.target.dataset.action==='toggle-domain'&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click()}
   })
-  on('rv-all',()=>{const open=$('rv-all').textContent==='查看全部';for(const id of ['byapp','bydomain'])$(id).classList.toggle('rv-full',open);$('rv-all').textContent=open?'收起':'查看全部'})
+  on('rv-all',()=>{const open=!$('byapp').classList.contains('rv-full');for(const id of ['byapp','bydomain'])$(id).classList.toggle('rv-full',open);$('rv-all').textContent=open?'收起':'查看全部'})
   $('catlegend').onclick=e=>{
     const item=e.target.closest('[data-purpose]')
     if(!item)return
@@ -95,12 +95,14 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
       }
     }finally{startTime.value=startTime.defaultValue;startTime.disabled=false}
   })
-  $('view-reports').innerHTML=select('rv-kind',['日','周','月','年'])+button('rv-copy','复制')+button('rv-save','导出 Markdown')+'<label><input type="checkbox" id="rv-auto">自动在本地生成上一周期报告</label><pre id="rv-text"></pre><output id="rv-path"></output>'
+  $('view-reports').innerHTML=select('rv-kind',['周','月'])+button('rv-copy','复制文字')+button('rv-save','导出 Markdown')+'<label><input type="checkbox" id="rv-auto">自动保存周报和月报</label><output id="rv-path"></output>'
+  let reportBody=''
+  const reports=window.setupReports($,run)
   $('rv-auto').onchange=run(()=>setSetting('auto_review',$('rv-auto').checked))
-  on('rv-copy',async()=>{await navigator.clipboard.writeText($('rv-text').textContent);$('rv-path').textContent='已复制'})
-  on('rv-save',async()=>{$('rv-path').textContent=await query({mode:'报告',kind:pick('rv-kind'),body:$('rv-text').textContent})})
-  $('review-heat').innerHTML='<div class="heat-top"><select id="rv-metric" aria-label="统计用途"></select><div class="heat-toggle" id="rv-mode"><button data-mode="时段" aria-pressed="true">时段分布</button><button data-mode="年度" aria-pressed="false">年度日历</button></div></div><div id="rv-out"></div>'
-  let heatMode='时段', heatSpan=90
+  on('rv-copy',async()=>{await navigator.clipboard.writeText(reportBody);toast(window.ttLanguage==='en'?'Copied':'已复制')})
+  on('rv-save',async()=>{$('rv-path').textContent=await query({mode:'报告',kind:pick('rv-kind'),body:reportBody});toast($('rv-path').textContent)})
+  $('review-heat').innerHTML='<div class="heat-top"><select id="rv-metric" aria-label="统计用途"></select><div class="heat-toggle" id="rv-mode"><button data-mode="年度" aria-pressed="true">年度日历</button><button data-mode="时段" aria-pressed="false">时段分布</button></div></div><div id="rv-out"></div>'
+  let heatMode='年度', heatSpan=30
   $('review-heat').addEventListener('click',e=>{
     const {mode,span}=e.target.dataset
     if(!mode&&!span)return
@@ -108,7 +110,7 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
     if(span)heatSpan=Number(span)
     window.reviewRefresh()
   })
-  $('view-calendar').insertAdjacentHTML('afterbegin','<div class="story-head"><div id="date-week"></div><div class="story-tools"><div class="heat-toggle" id="story-modes"><button data-scale="活动概览">活动</button><button data-scale="日">日视图</button><button data-scale="周">周视图</button></div><button id="story-add">＋ 补录活动</button></div></div>'+select('rv-scale',['活动概览','日','周'])+'<div id="rv-tools"><div id="session-key"></div>'+select('rv-color',['用途','应用'])+select('rv-tool',['查看','框选改类','拖动边缘','安排计划'])+button('rv-undo','撤销最近修订')+button('work-week','安排计划 / 对照实际')+'<small>滚轮缩放 · Shift 滚动 · 拖动按分钟吸附 · Esc 取消</small></div><div id="rv-story"></div><div id="session-layout"><div id="rv-grid"></div><aside id="session-info"></aside></div><details><summary>短片段与全部明细</summary><div id="rv-list"></div></details>')
+  $('view-calendar').insertAdjacentHTML('afterbegin','<div class="story-head"><div id="date-week"></div><div class="story-tools"><div class="heat-toggle" id="story-modes"><button data-scale="活动概览">活动</button><button data-scale="日">日视图</button><button data-scale="周">周视图</button></div><button id="story-add">＋ 补录活动</button></div></div>'+select('rv-scale',['活动概览','日','周'])+'<div id="rv-tools"><div id="session-key"></div>'+select('rv-color',['用途','应用'])+select('rv-tool',['查看','框选改类','拖动边缘'])+button('rv-undo','撤销最近修订')+'<small>滚轮缩放 · Shift 滚动 · 拖动按分钟吸附 · Esc 取消</small></div><div id="rv-story"></div><div id="session-layout"><div id="rv-grid"></div><aside id="session-info"></aside></div><details><summary>短片段与全部明细</summary><div id="rv-list"></div></details>')
   $('rv-scale').hidden=true
   $('story-modes').onclick=e=>{
     if(!e.target.dataset.scale)return
@@ -121,6 +123,11 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
   function stats(data,mode){
     const out=$('rv-out')
     const year=mode==='年度', dates=new Map(data.rows)
+    const en=window.ttLanguage==='en', other=120-heatSpan
+    const spanName=n=>en?'Last '+n+' days':'近 '+n+' 天'
+    const cutoff=new Date(Date.parse(data.end)-29*86400000).toISOString().slice(0,10)
+    const all=data.rows, recent=year?[]:all.filter(([d])=>d>=cutoff)
+    if(!year&&heatSpan===30)data={...data,start:cutoff,rows:recent}
     const total=a=>a.reduce((v,n)=>v+n,0)
     const ms=60000, day=86400000, start=Date.parse(data.start), end=Date.parse(data.end)
     const dow=t=>(new Date(t).getUTCDay()+6)%7
@@ -132,10 +139,27 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
       return Math.floor(n/60)+'<small>小时</small>'+n%60+'<small>分</small>'
     }
     const value=v=>year?duration(v):v==null?'—':(v>0&&v<6000?'不足 0.1':(v/ms).toFixed(1))+'<small>分钟</small>'
+    function summarize(rows){
+      const days=Array.from(weekdays,(_,i)=>rows.filter(([d])=>dow(d)===i))
+      const slots=days.map(g=>Array.from({length:24},(_,h)=>g.length?total(g.map(([,a])=>a[h]))/g.length:null))
+      let best=null
+      for(let h=0;h<24;h++)slots.forEach((a,i)=>{
+        if(a[h]>0&&(!best||a[h]>best.v))best={v:a[h],name:'周'+weekdays[i]+' '+hour(h)}
+      })
+      return {days,slots,best,avg:rows.length?total(rows.map(([,a])=>total(a)))/rows.length:null}
+    }
+    const periods=year?null:{30:summarize(recent),90:summarize(all)}
+    function comparison(i,h){
+      return '<div class="heat-compare">'+[30,90].map(n=>{
+        const v=periods[n].slots[i][h], count=periods[n].days[i].length
+        const sample=en?count+' '+(count===1?'day':'days'):'样本 '+count+' 天'
+        return '<div><span>'+spanName(n)+'</span><small>'+sample+'</small><div><i style="width:'+Math.min(100,v/ms/60*100)+'%"></i></div><span>'+(v==null?'—':value(v))+'</span></div>'
+      }).join('')+'</div>'
+    }
     const bounds=year?[120,240,360,480]:[5,15,30,45]
     const counts=data.rows.length, sum=total(data.rows.map(([,a])=>total(a)))
     const cols=year?Math.ceil((dow(start)+(end-start)/day+1)/7):24
-    const spanButtons=[30,90].map(n=>'<button data-span="'+n+'" aria-pressed="'+(n===heatSpan)+'">近 '+n+' 天</button>').join('')
+    const spanButtons=[30,90].map(n=>'<button data-span="'+n+'" aria-pressed="'+(n===heatSpan)+'">'+spanName(n)+'</button>').join('')
     out.innerHTML='<div class="heat-card"><div class="heat-top"><div><h3>'+(year?'每日使用时长':'一周使用规律')+'</h3><small>'+data.start+' — '+data.end+'　·　有记录 '+counts+' 天</small></div>'+
       (year?'':'<div class="heat-toggle">'+spanButtons+'</div>')+'</div><div class="heat-metrics"></div>'+
       '<div class="heat-scroll"><div class="rv-map '+(year?'heat-year':'')+'"></div></div>'+
@@ -168,7 +192,8 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
         map.querySelector('.heat-active')?.classList.remove('heat-active')
         el.classList.add('heat-active')
         const bars=series.map((n,i)=>'<i title="'+(year?hour(i):days[i])+' · '+seconds(n)+'" style="height:'+Math.min(100,Math.max(2,100*n/(60*ms)))+'%"></i>').join('')
-        $('rv-tip').innerHTML='<div class="heat-detail"><div><b>'+name+'</b><small>'+desc+'</small></div><div class="heat-bars">'+bars+'</div><strong>'+(v==null?'无记录':value(v))+'</strong></div>'+
+        $('rv-tip').innerHTML='<div class="heat-detail"><div><b>'+name+'</b><small>'+desc+'</small></div>'+
+          (year?'<div class="heat-bars">'+bars+'</div><strong>'+(v==null?'无记录':value(v))+'</strong>':comparison(row-2,col-2))+'</div>'+
           '<div class="heat-days">'+days.map(k=>'<button data-day="'+k+'">'+k+'</button>').join('')+'</div>'
       }
       el.onmouseenter=()=>{if(!pinned)show()}
@@ -187,12 +212,12 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
         cell(2+dow(t),col,k,a?total(a):null,a||[],'周'+weekdays[dow(t)]+' · 每小时使用时长',k>data.today?[]:[k],k>data.today)
       }
     }else{
-      const groups=Array.from(weekdays,(_,i)=>data.rows.filter(([d])=>dow(d)===i))
+      const groups=periods[heatSpan].days
       for(let h=0;h<24;h++){
         if(h%2===0)label(hour(h),1,h+2)
         groups.forEach((g,i)=>{
           const series=g.map(([,a])=>a[h])
-          cell(i+2,h+2,'周'+weekdays[i]+' '+hour(h)+' – '+hour(h+1),g.length?total(series)/g.length:null,
+          cell(i+2,h+2,'周'+weekdays[i]+' '+hour(h)+' – '+hour(h+1),periods[heatSpan].slots[i][h],
             series,'样本 '+g.length+' 天 · 累计 '+fmt(total(series)/1000)+(g.length<3?' · 样本偏少':''),g.map(([d])=>d))
         })
       }
@@ -201,6 +226,23 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
     out.querySelector('.heat-metrics').innerHTML=metric('记录日均',duration(counts?sum/counts:null))+
       metric(year?'使用最多的一天':'最常使用的时段',peak?.v?(year?peak.name.slice(5):peak.name.split(' – ')[0]):'—')+
       metric(year?'单日最高':'高峰时段均值',value(peak?.v))
+    if(!year){
+      const current=periods[heatSpan], ref=periods[other]
+      function delta(a,b){
+        if(a==null||b==null)return '—'
+        const diff=Math.round((a-b)/ms*10)/10
+        return diff===0?(en?'Same':'持平'):(diff>0?'↑ ':'↓ ')+Math.abs(diff)+(en?' min':' 分钟')
+      }
+      const hints=[delta(current.avg,ref.avg),ref.best?.name||'—',delta(current.best?.v,ref.best?.v)]
+      out.querySelectorAll('.heat-metrics>div').forEach((el,i)=>{
+        const note=document.createElement('small')
+        note.textContent=(i===1?'':en?'vs ':'对比 ')+spanName(other)+' · '+hints[i]
+        el.append(note)
+      })
+      if(recent.length===all.length&&all.length){
+        out.querySelector('.heat-top small').append(en?' · Both periods cover the same records':' · 两个周期的记录相同')
+      }
+    }
     if(peak)peak.show()
     else $('rv-tip').textContent='所选范围暂无记录 · 样本 0 天'
   }
@@ -564,10 +606,6 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
         const a=stamp(Math.min(y,e.clientY)),z=stamp(Math.max(y,e.clientY))
         ranges.push([a,z]);rows.push(...d.rows.filter(t=>t.start<z&&t.end>a))
       })
-      if(pick('rv-tool')==='安排计划'){
-        if(ranges.length!==1||ranges[0][0]>=ranges[0][1])throw Error('请选择单列时间，跨日可在对话框调整')
-        return window.workPlan(...ranges[0])
-      }
       if(pick('rv-tool')==='框选改类'){
         if(!rows.length||ranges[0][0]===ranges[0][1])throw Error('选区内没有活动')
         const v=await dialog('只修改选区交集',ranges.map(([a,b])=>local(a)+' 至 '+local(b)).join('<br>')+select('rv-cat',CAT_NAMES),'预览')
@@ -589,7 +627,7 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
       for(const el of [box,$('rv-list'),$('session-info')])el.replaceChildren()
     }
     if(currentView!=='calendar'||pick('rv-scale')!=='活动概览')$('rv-story').replaceChildren()
-    if(currentView!=='review')$('rv-out').replaceChildren()
+    if(currentView!=='review'){heatMode='年度';$('rv-out').replaceChildren();$('rv-out').removeAttribute('aria-busy')}
     const weekly=currentView==='calendar'&&pick('rv-scale')==='周'
     $('prev').setAttribute('aria-label',weekly?'上一周':'前一天')
     $('next').setAttribute('aria-label',weekly?'下一周':'后一天')
@@ -607,14 +645,33 @@ window.setupReview=({$,button,options,clock,seconds,local,api,run,on,dialog,revi
     }else if(currentView==='reports'){
       $('rv-save').disabled=$('rv-copy').disabled=true
       $('rv-path').textContent=''
-      const body=await query({mode:'报告',kind:pick('rv-kind')})
-      if(id===generation){$('rv-text').textContent=body;$('rv-save').disabled=$('rv-copy').disabled=false}
+      const kind=pick('rv-kind')
+      reports.pending()
+      const data=await query({mode:'报告',kind,visual:true})
+      if(id===generation){
+        reports.show(kind,data)
+        reportBody=data.body
+        $('rv-save').disabled=$('rv-copy').disabled=false
+      }
     }else if(currentView==='review'){
       const mode=heatMode
       for(const b of $('rv-mode').children)b.setAttribute('aria-pressed',b.dataset.mode===mode)
-      $('rv-out').innerHTML='<p class="set-tip">正在汇总使用时长…</p>'
-      const data=await query({mode,metric:pick('rv-metric'),span:heatSpan,heatmap:true})
-      if(id===generation)stats(data,mode)
+      const out=$('rv-out')
+      out.setAttribute('aria-busy','true')
+      if(!out.firstElementChild)out.innerHTML='<p class="set-tip">正在汇总使用时长…</p>'
+      try{
+        const data=await query({mode,metric:pick('rv-metric'),span:90,heatmap:true})
+        if(id===generation){stats(data,mode);out.dataset.mode=mode}
+      }catch(e){
+        if(id!==generation)return
+        if(out.querySelector('.rv-map')){
+          heatMode=out.dataset.mode
+          for(const b of $('rv-mode').children)b.setAttribute('aria-pressed',b.dataset.mode===heatMode)
+        }else out.textContent=e.message
+        throw e
+      }finally{
+        if(id===generation)out.removeAttribute('aria-busy')
+      }
     }
   })
   for(const k of ['kind','scale','color','tool'])$('rv-'+k).onchange=window.reviewRefresh

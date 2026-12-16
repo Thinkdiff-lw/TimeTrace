@@ -1,0 +1,145 @@
+<!doctype html>
+<meta charset="utf-8">
+<script src="/locale.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:transparent;color:white;font:14px "Segoe UI",sans-serif;overflow:hidden;user-select:none}
+main,form,section,footer,button{display:flex;align-items:center}
+main,form{width:100vw;height:100vh}
+section{width:144px;flex:none;justify-content:center;gap:10px;height:100%}
+section svg{width:34px;height:34px;transform:rotate(-90deg)}
+#arc{stroke:#ff9500;transition:stroke-dashoffset .3s linear}
+#clock{font:600 27px/1 "Segoe UI",sans-serif;letter-spacing:-.6px;font-variant-numeric:tabular-nums;min-width:70px;text-align:center}
+#clock.long{font-size:20px;letter-spacing:-.4px}
+footer{gap:7px;opacity:0;transform:translateX(-8px);transition:opacity .14s,transform .18s}
+.open footer{opacity:1;transform:none}
+button{justify-content:center;cursor:pointer;width:34px;height:34px;padding:0;border:none;border-radius:50%;background:#2c2c2e;color:white}
+button:hover{filter:brightness(1.5)}
+button:active{transform:scale(.93)}
+button svg{width:18px;height:18px;pointer-events:none}
+#toggle,#save{background:#432700;color:#ff9f0a}
+#play,.paused #pause{display:none}
+.paused #play{display:block}
+.paused #clock{color:#ff9f0a}
+form{justify-content:center;gap:8px}
+input{width:63px;padding:6px 2px;text-align:center;border:0;border-radius:10px;font:600 17px "Segoe UI";color:white;background:#242426;appearance:textfield}
+input::-webkit-inner-spin-button{display:none}
+[hidden]{display:none}
+body{--surface:#000;--rim:#ffffff18;--accent:#ff9500}
+body::before{content:"";position:fixed;inset:2px auto 2px 2px;width:140px;z-index:-1;border-radius:100px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--rim);transition:width .18s cubic-bezier(.2,.8,.25,1)}
+body.open::before{width:calc(100vw - 4px)}
+.pywebview-drag-region{cursor:move}
+#kind>*{pointer-events:none}
+body[data-theme=white]{--surface:#fff;--rim:#0002;color:#17171b;--accent:#ed7700}
+body[data-theme=white] button,body[data-theme=white] input{background:#ececf0;color:#222229}
+body[data-theme=white] :is(#toggle,#save){background:#ffecd6;color:#b94c00}
+body[data-theme=white] button:hover{filter:brightness(.92)}
+body[data-theme=white] circle:first-child{stroke:#e1e1e5}
+body[data-theme=blue]{--surface:#10243f;--accent:#62e8cd}
+body[data-theme=blue] button{background:#263e5c}
+body[data-theme=blue] :is(#toggle,#save){background:#174549;color:#73f5d5}
+body[data-theme=blue] circle:first-child{stroke:#354962}
+#arc{stroke:var(--accent)}
+body.paused #clock{color:var(--accent)}
+#done:not([hidden]){display:flex;align-items:center;height:100vh;padding:0 13px;gap:8px}
+#done b{flex:1;font-size:14px;text-align:center}
+#rest-now{width:auto;padding:0 11px;border-radius:20px;font-weight:600;color:#171717;background:var(--accent)}
+#done:not([hidden])~main{display:none}
+</style>
+<div id="done" hidden><b></b><button id="rest-now"></button><button id="dismiss">×</button></div>
+<main>
+<section id="kind">
+<svg viewBox="0 0 40 40" fill="none" stroke-width="3.6"><circle cx="20" cy="20" r="17" stroke="#343436"/><circle id="arc" cx="20" cy="20" r="17" pathLength="100" stroke-dasharray="100" stroke-linecap="round"/></svg>
+<strong id="clock" role="timer">--:--</strong></section>
+<footer>
+<button id="toggle"><svg viewBox="0 0 20 20" fill="currentColor"><g id="pause"><rect x="4" y="2" width="4" height="16" rx="1.6"/><rect x="12" y="2" width="4" height="16" rx="1.6"/></g><path id="play" d="M5 2 Q4 2 4 4V16 Q4 19 7 17L18 10 7 3Z"/></svg></button>
+<button id="edit"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M2 18l1-5L14 2q1-1 2 0l2 2q1 1 0 2L7 17zM12 4l4 4"/></svg></button>
+<button id="hide"><svg viewBox="0 0 20 20" stroke="currentColor" stroke-linecap="round" stroke-width="2.2"><path d="M4 4l12 12M4 16L16 4"/></svg></button>
+</footer></main>
+<form hidden><label for="minutes" id="label"></label><input type="number" min="1" max="1440" required id="minutes">
+<button id="save">✓</button><button id="cancel" type="button">×</button></form>
+<script>
+const el=id=>document.getElementById(id), tr=(a,b)=>window.ttLanguage==='en'?b:a
+const form=document.querySelector('form'), main=document.querySelector('main')
+let data,active=true,busy=false,base=0
+function styleTimer(prefs){
+  document.body.dataset.theme=prefs.theme
+  el('kind').classList.toggle('pywebview-drag-region',!prefs.locked)
+}
+function caption(id,text){
+  el(id).title=text
+  el(id).setAttribute('aria-label',text)
+}
+caption('hide',tr('隐藏，继续计时','Hide without stopping'))
+caption('edit',tr('修改时间','Edit time'))
+el('label').textContent=tr('剩余分钟','Minutes left')
+caption('save',tr('保存','Save'))
+caption('cancel',tr('取消','Cancel'))
+el('done').querySelector('b').textContent=tr('专注完成 ✓','Focus done ✓')
+el('rest-now').textContent=tr('休息 5 分钟','5 min break')
+caption('dismiss',tr('关闭','Dismiss'))
+el('dismiss').onclick=()=>send('hide')
+el('rest-now').onclick=()=>send('break')
+let delay
+function expand(open){
+  clearTimeout(delay)
+  if(!open&&(!form.hidden||!el('done').hidden))return
+  document.body.classList.toggle('open',open)
+  window.pywebview?.api?.expand?.(open)
+}
+function collapse(){clearTimeout(delay);delay=setTimeout(()=>expand(false),220)}
+document.addEventListener('mouseenter',()=>expand(true))
+document.addEventListener('mouseleave',collapse)
+document.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))expand(true)})
+document.addEventListener('keydown',e=>{if(e.key==='Escape')edit(false)})
+function edit(open){
+  form.hidden=!open;main.hidden=open
+  if(open)expand(true)
+  else if(!document.documentElement.matches(':hover'))collapse()
+}
+function left(){
+  return Math.max(0,Math.ceil((data.left-(data.running?performance.now()-base:0))/1000))
+}
+function paint(){
+  if(!active||!data)return
+  const t=left()
+  el('clock').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')
+  el('clock').classList.toggle('long',t>=6000)
+  document.body.classList.toggle('paused',!data.running)
+  el('clock').setAttribute('aria-label',(data.kind==='休息'?tr('休息','Break'):tr('专注','Focus'))+' '+el('clock').textContent)
+  caption('toggle',data.running?tr('暂停','Pause'):tr('继续','Resume'))
+  el('arc').style.strokeDashoffset=100*(1-Math.min(1,t*1000/(data.duration||data.left||1)))
+}
+async function send(action){
+  if(!active||!window.pywebview?.api)return
+  if(busy){if(action!=='read')setTimeout(()=>send(action),80);return}
+  busy=true
+  try{
+    const result=await pywebview.api.command(action,Number(el('minutes').value),data?.id||'')
+    if(result?.notice){
+      data=null
+      styleTimer(result.prefs)
+      if(el('done').hidden){edit(false);el('done').hidden=false;expand(true)}
+      return
+    }
+    if(!result?.timer){sleepTimer();return}
+    if(!el('done').hidden){el('done').hidden=true;edit(false);collapse()}
+    styleTimer(result.prefs)
+    data=result.timer
+    base=performance.now()-(result.now-data.since)
+    if(action==='修改')edit(false)
+    paint()
+  }catch(e){el('clock').textContent='—'}
+  finally{busy=false}
+}
+function wakeTimer(){el('done').hidden=true;active=true;edit(false);expand(document.documentElement.matches(':hover'));send('read')}
+function sleepTimer(){el('done').hidden=true;active=false;edit(false);clearTimeout(delay);data=null}
+el('toggle').onclick=()=>data&&send(data.running?'暂停':'继续')
+el('edit').onclick=()=>{if(!data)return;edit(true);el('minutes').value=Math.max(1,Math.ceil(left()/60));el('minutes').select()}
+el('hide').onclick=()=>send('hide')
+el('cancel').onclick=()=>edit(false)
+form.onsubmit=e=>{e.preventDefault();send('修改')}
+window.addEventListener('pywebviewready',wakeTimer)
+setInterval(paint,250)
+setInterval(()=>send('read'),1500)
+</script>

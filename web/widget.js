@@ -90,7 +90,7 @@ async function refresh() {
   try {
     const info=await window.pywebview?.api?.work_summary?.()
     if(info?.card){
-      workCard(info,{})
+      await workCard(info,{})
       widgetFailures=0
       return
     }
@@ -100,7 +100,7 @@ async function refresh() {
     if (!response.ok) throw new Error('读取失败');
     const data=await response.json()
     render(data)
-    if(info)workCard(info,data)
+    if(info)await workCard(info,data)
     widgetFailures=0;
   } catch (_) {
     const state=document.getElementById('state');
@@ -178,6 +178,7 @@ document.querySelector('.facts').before(infoLine)
 let latestCard
 window.updateCardOptions=opts=>{
   // Crossing the transparent window boundary requires the native surface update.
+  if(latestCard?.mode==='自定义')return refresh()
   if(!latestCard || widgetPending || window.hostHidden || document.hidden ||
      (opts.主题==='全透明')!==(latestCard.card.options.主题==='全透明'))return refresh()
   latestCard.card.options=opts
@@ -187,16 +188,16 @@ function workCard(info,data){
   latestCard=info.card?info:null
   for(const b of menu.querySelectorAll('[data-action]')){
     const action=b.dataset.action
-    if(['大号','中号','小号','原版'].includes(action))b.setAttribute('aria-pressed',String(info.mode===action))
-    if(cardActions.includes(action))b.hidden=!info.card
+    if(['大号','中号','小号','自定义','原版'].includes(action))b.setAttribute('aria-pressed',String(info.mode===action))
+    if(cardActions.includes(action))b.hidden=!info.card||info.mode==='自定义'
   }
   const root=document.documentElement
   root.dataset.mode=info.mode
-  drawLiveCard(info.mode,info.card)
+  const fitted=drawLiveCard(info.mode,info.card)
   if(info.mode==='透明文字')root.dataset.widgetTheme='fully-transparent'
   else applyWidgetTheme()
   const sit=data.sedentary&&!data.sedentary.stale?data.sedentary.sit_s:0
-  infoLine.textContent=info.hidden?'当前隐藏任务':(info.name||'')+' · '+shortDuration((info.ms||0)/1000)+' '+(info.goal||'')+(info.mode==='综合'?' · 距休息 '+shortDuration(Math.max(0,info.limit-sit)):'')
+  infoLine.textContent=info.hidden?(window.ttLanguage==='en'?'Hidden':'已隐藏'):(info.name||'')+' · '+shortDuration((info.ms||0)/1000)+' '+(info.goal||'')+(info.mode==='综合'?' · 距休息 '+shortDuration(Math.max(0,info.limit-sit)):'')
   if(info.hidden){
     for(const id of ['application','domain','category']){
       const el=document.getElementById(id)
@@ -204,10 +205,12 @@ function workCard(info,data){
       document.getElementById(id+'-meta').textContent=''
     }
   }
+  if(info.mode==='自定义')menu.querySelectorAll('[data-card-action]').forEach(b=>b.hidden=true)
+  return fitted
 }
 const menu=document.createElement('div')
 menu.id='work-menu';menu.hidden=true
-for(const action of ['小号','中号','大号','原版','置顶','暂停或恢复','补录','隐藏',...cardActions]){
+for(const action of ['小号','中号','大号','自定义','原版','置顶','暂停或恢复','补录','隐藏',...cardActions]){
   const b=document.createElement('button')
   if(cardActions.includes(action))b.dataset.cardAction=action
   b.dataset.action=action
@@ -232,3 +235,50 @@ document.addEventListener('contextmenu',e=>{e.preventDefault();menu.hidden=!menu
 document.addEventListener('keydown',e=>{if(e.key==='Escape')menu.hidden=true})
 window.addEventListener('blur',()=>{menu.hidden=true})
 document.addEventListener('pointerdown',e=>{if(e.button!==2&&!menu.contains(e.target))menu.hidden=true})
+
+
+// Keep timer controls out of the host's native drag handler and general card menu.
+const presetMenu=document.createElement('div')
+presetMenu.id='timer-presets'
+presetMenu.hidden=true
+const englishTimer=window.ttLanguage==='en'
+presetMenu.innerHTML='<b>'+(englishTimer?'Focus · minutes':'专注时长 · 分钟')+'</b>'+[15,25,45,60].map(n=>'<button data-minutes="'+n+'">'+n+'</button>').join('')
+document.body.append(presetMenu)
+let timerPending=false,noticeTimeout
+function timerNotice(text){
+  clearTimeout(noticeTimeout)
+  presetMenu.querySelector('b').textContent=text
+  presetMenu.hidden=false
+  noticeTimeout=setTimeout(()=>presetMenu.hidden=true,2200)
+}
+async function cardTimer(minutes){
+  if(timerPending)return
+  timerPending=true
+  presetMenu.hidden=menu.hidden=true
+  try{
+    const result=await window.pywebview.api.card_timer(minutes)
+    if(result.busy)timerNotice(englishTimer?'Timer already active':'已保留当前计时')
+    await refresh()
+  }catch(e){timerNotice(englishTimer?'Please try again':'操作失败，请重试')}
+  finally{timerPending=false}
+}
+for(const type of ['mousedown','click','dblclick','contextmenu']){
+  panel.addEventListener(type,e=>{
+    if(!e.target.closest('.logo'))return
+    e.stopPropagation()
+    if(type==='contextmenu'){
+      e.preventDefault()
+      clearTimeout(noticeTimeout)
+      menu.hidden=true
+      presetMenu.querySelector('b').textContent=englishTimer?'Focus · minutes':'专注时长 · 分钟'
+      presetMenu.hidden=!presetMenu.hidden
+    }
+    if(type==='click'&&e.detail<2)cardTimer(0)
+  })
+}
+presetMenu.onclick=e=>{if(e.target.dataset.minutes)cardTimer(Number(e.target.dataset.minutes))}
+document.addEventListener('pointerdown',e=>{
+  if(!presetMenu.contains(e.target)&&!e.composedPath().some(el=>el.classList?.contains('logo')))presetMenu.hidden=true
+})
+window.addEventListener('blur',()=>presetMenu.hidden=true)
+document.addEventListener('keydown',e=>{if(e.key==='Escape')presetMenu.hidden=true})

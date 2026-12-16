@@ -1,0 +1,69 @@
+<!doctype html><html><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#20282c;font:14px "Segoe UI","Microsoft YaHei",sans-serif;user-select:none;overflow:hidden}
+main{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:17px 21px;height:100vh;background:linear-gradient(140deg,#fff,#f4f9fa);border:1px solid #d9e3e4;border-radius:25px}
+header,.actions,.pill,.timer{display:flex;align-items:center;gap:10px}
+header{font-weight:600}svg{color:#169566;width:22px;height:22px}
+button{font:inherit;font-weight:600;border:0;border-radius:24px;background:#e9edef;color:#343b43;padding:10px 16px;cursor:pointer;white-space:nowrap}
+button:hover{filter:brightness(.95)}#start{background:#13875e;color:white}.actions button{flex:1}
+h1{font-size:23px;margin:0 0 4px}p{color:#56606b;margin:0}
+#close{position:absolute;right:13px;top:9px;color:#737b84;background:transparent;font:23px Arial;padding:4px 8px}
+#close:hover{background:#e3ebed}
+.center{background:white;text-align:center;padding:16px 24px 22px}
+img{display:none}.center img{display:block;height:152px;object-fit:contain}
+.pill,.timer{flex-direction:row;justify-content:flex-start;border-radius:99px;padding:0 46px 0 17px;gap:13px}
+.pill header,.timer header{display:none}
+.pill #close,.timer #close{top:50%;transform:translateY(-50%);right:9px}
+.pill h1{font-size:18px}.pill p{font-size:13px}
+.pill .actions{margin-left:auto;gap:7px}.pill button{padding:10px 13px;font-size:13px}
+#stretch{display:none}.pill #stretch{display:block;width:48px;height:48px;padding:7px;background:#e1f5ee;border-radius:50%}
+.timer h1{font-size:16px;margin:0;color:#148060}.timer .actions,.timer p,.timer #stretch{display:none}
+#time{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;margin-left:auto}
+[hidden]{display:none!important}#choices{gap:5px}#choices button{padding:10px}
+</style></head><body>
+<main id="box">
+<header><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" fill="none"><circle cx="12" cy="12" r="10"/><path d="M12 5v7l5 2"/></svg>TimeTrace</header>
+<img src="/stretch.png" alt="">
+<svg id="stretch" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="23" cy="10" r="3.6"/><path d="M10 32l4-16Q16 5 26 3M22 16l-5 5 6 11M14 16l8 1 6-6"/></svg>
+<div><h1 id="title"></h1><p id="message"></p></div>
+<div class="actions" id="buttons"><button id="start" data-do="start"></button><button id="later" data-do="later"></button></div>
+<div class="actions" id="choices" hidden></div><span id="time"></span>
+<button id="close" data-do="close">×</button>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let tick,revision
+function choose(action){
+ if(action==='later'){$('buttons').hidden=true;$('choices').hidden=false;return}
+ clearInterval(tick)
+ window.pywebview.api.choose(revision,action)
+}
+$('box').onclick=e=>{if(e.target.dataset.do)choose(e.target.dataset.do)}
+document.onkeydown=e=>{if(e.key==='Escape')choose('close')}
+function render(d){
+ clearInterval(tick)
+ revision=d.revision
+ const t=(zh,en)=>d.en?en:zh
+ const timer=d.skin==='timer'
+ $('box').className=d.skin
+ $('title').textContent=(d.preview?t('预览 · ','Preview · '):'')+(timer?t('休息中','Break'):t('该休息了','Time for a break'))
+ $('message').textContent=t('已连续使用 '+d.minutes+' 分钟，休息 '+d.duration/60+' 分钟吧',d.minutes+' min active · Take '+d.duration/60+' min off')
+ $('start').textContent=t('立即休息','Start break')
+ $('later').textContent=t('稍后提醒 ⌄','Later ⌄')
+ $('close').ariaLabel=t('关闭','Close')
+ $('buttons').hidden=timer
+ $('choices').hidden=true
+ $('choices').innerHTML=[5,10,15].map(n=>'<button data-do="'+n+'">'+n+t('分钟',' min')+'</button>').join('')
+ $('time').hidden=!timer
+ if(timer){
+   const end=Date.now()+d.duration*1000
+   function update(){
+     const n=Math.max(0,Math.ceil((end-Date.now())/1000))
+     $('time').textContent=[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':')
+     if(!n)choose('finish')
+   }
+   update()
+   tick=setInterval(update,250)
+ }
+}
+</script></body></html>

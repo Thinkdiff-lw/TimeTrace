@@ -66,7 +66,7 @@ function rowHtml(r,i){
     const source=[appLabel(row.app),row.domain].filter(Boolean).join(' · ');
     const time=[row.day,clock(row.start)+' – '+clock(row.end)].filter(Boolean).join(' ');
     return recordBadges(row)+
-      '<span class="rec-body"><strong title="'+esc(title)+'">'+esc(title)+'</strong>'+
+      '<span class="rec-body"><strong '+(row.title||row.domain||row.app?'translate="no" ':'')+'title="'+esc(title)+'">'+esc(title)+'</strong>'+
       '<span class="rec-meta"><span>'+esc(source)+'</span><time>'+time+'</time>'+extra+'</span></span>'+
       '<span class="rec-duration">'+seconds(row.active_ms)+'</span>';
   }
@@ -122,9 +122,9 @@ async function revise(p){
   return true;
 }
 async function edit(r){
-  const head='<p>#'+r.id+' · '+esc(r.why)+' · '+esc(r.basis)+'</p><p>'+esc(r.title)+' '+esc(r.url)+'</p>';
+  const head='<p>#'+r.id+' · '+esc(r.why)+' · '+esc(r.basis)+'</p><p translate="no">'+esc(r.title)+' '+esc(r.url)+'</p>';
   if($('tt-raw').checked){await dialog('原始来源',head);return}
-  const choice=dialog('片段详情',head+button('tt-locate','定位到当天')+' <select id="tt-op"><option value="category">仅此条修改用途</option><option value="task">修正归属任务</option><option value="note">备注</option><option value="favorite">切换收藏</option><option value="split">拆分</option><option value="time">修改起止时间</option><option value="invalid">标记无效</option></select>','下一步');
+  const choice=dialog('片段详情',head+button('tt-locate','定位到当天')+' <select id="tt-op"><option value="category">仅此条修改用途</option><option value="note">备注</option><option value="favorite">切换收藏</option><option value="split">拆分</option><option value="time">修改起止时间</option><option value="invalid">标记无效</option></select>','下一步');
   on('tt-locate',()=>{$('tt-locate').closest('dialog').close();locate(r)});
   const d=await choice;
   if(!d)return;
@@ -132,7 +132,7 @@ async function edit(r){
   let value,remember=false;
   const scope=r.domain?'domain:'+r.domain:r.app?'app:'+r.app:'';
   const memory=scope&&r.title.trim()?'<p><label>以后遇到相同标题 <select id="tt-remember"><option value="">仅改这次</option><option value="yes">记住 · '+esc(r.domain||r.app)+'</option></select></label></p><p>选择记住会另行确认，将完整标题和来源保存在本机规则中。</p>':'';
-  if(action==='task')return window.workAssign(r);
+
   if(['category','note','split','time'].includes(action)){
     const dt=(id,t)=>'<input type="datetime-local" step="0.001" id="'+id+'" value="'+local(t)+'">';
     const v=await dialog('修改整条来源片段','<p>跨日或整点切片会影响同一来源，保存前请核对日期。</p>'+
@@ -257,7 +257,7 @@ function settingsUI(){
   $('view-settings').insertAdjacentHTML('afterbegin',
     '<section class="tt-panel" id="card-controls"><h3>桌面卡片</h3>'+
     '<div class="card-control"><label for="widget-mode">显示方式</label><select id="widget-mode">'+
-    options(['大号','中号','小号'])+'<optgroup label="其他样式">'+options(['原版','极简','学习','综合','透明文字'])+'</optgroup></select>'+button('wk-mode','应用并显示')+'</div>'+
+    options(['大号','中号','小号','自定义'])+'<optgroup label="其他样式">'+options(['原版','极简','学习','综合','透明文字'])+'</optgroup></select>'+button('wk-mode','应用并显示')+'</div>'+
     '<div class="card-control"><label for="widget-key">显隐快捷键</label>'+field('widget-key','例如 Ctrl+Alt+W')+button('wk-key','保存快捷键')+'</div>'+
     '<p class="set-tip">主题、透明度与主指标适用于大、中、小号卡片，修改后自动保存。清空快捷键后保存可解除绑定。</p></section>');
   $('widget-mode').value=cfg.widget_mode||'大号';
@@ -269,8 +269,7 @@ function settingsUI(){
     toast('桌面卡片已设为'+mode);
   });
   on('wk-key',async()=>{await api('widgetkey',{key:$('widget-key').value.trim()});toast('快捷键已保存')});
-  const html=section('高级工具',button('wk-advanced','任务与目标')+'<p>管理跨应用任务、专注、补录、计划和番茄钟。</p>')+
-    section('空闲判断与暂停快捷键',
+  const html=section('空闲判断与暂停快捷键',
     '<select id="tt-audio"><option value="safe">保守</option><option value="compat">兼容全局音频</option><option value="input">仅输入</option></select><span id="tt-basis"></span><p>无法确认前台音频归属时，保守模式仅依据输入。兼容模式可能计入后台音乐。</p>'+
     field('tt-key','例如 Ctrl+Alt+P')+button('tt-bind','保存快捷键')+' 清空后保存可解绑。')+
     section('分级隐私与网址脱敏','<p>标准模式把 https://user@example.org/page?q=1#top 记录为 https://example.org/page，标题可能含搜索词。多条规则取最严格级别。</p><div id="tt-policies"></div><select id="tt-scope"><option value="*">全局</option><option value="app:">应用</option><option value="domain:">域名</option></select>'+field('tt-target','应用名或域名')+'<select id="tt-level">'+options(levels)+'</select>'+button('tt-private','预览并保存'))+
@@ -404,6 +403,11 @@ function groupSettings(){
   const display=document.createElement('div')
   display.id='card-display'
   card.querySelector('.card-control').after(display)
+  const customize=document.createElement('button')
+  customize.id='customize-card'
+  customize.textContent=window.ttLanguage==='en'?'Customize card':'卡片自定义'
+  card.querySelector('h3').append(customize)
+  customize.onclick=run(()=>window.editCard(api))
   const mode=$('widget-mode')
   const sync=()=>{
     display.querySelectorAll('[data-option]').forEach(row=>{

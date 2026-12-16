@@ -80,6 +80,23 @@ class DesktopAPI:
         if (current.scheme, current.netloc, current.path) != (expected.scheme, expected.netloc, "/"):
             raise PermissionError("仅允许 TimeTrace 本地界面调用")
 
+    def timer_preferences(self,key=None,value=None):
+        self._check_origin()
+        if key is not None:
+            if key not in ('theme','locked','card') or not settings.set_value('pomodoro_'+key,value):
+                raise ValueError('Invalid timer preference')
+        prefs=timer_preferences()
+        if key=='card' and self._owner.is_widget_visible():
+            self._owner._post_script(self._owner.widget,'refresh()')
+        if key and self._owner.pomodoro:
+            self._owner._post_script(self._owner.pomodoro,'window.styleTimer?.('+json.dumps(prefs)+')')
+        return prefs
+
+    def show_pomodoro(self):
+        self._check_origin()
+        self._owner.show_pomodoro()
+        return True
+
     def stage(self, command, params):
         self._check_origin()
         import controls
@@ -99,6 +116,16 @@ class DesktopAPI:
         self._check_origin()
         from release_version import VERSION
         return {"autostart": self._get_autostart(), "version": VERSION}
+
+    def set_language(self, language):
+        self._check_origin()
+        if not settings.set_value("language",language):
+            raise ValueError("Unsupported language")
+        self._owner.window.set_title("TimeTrace · Screen time tracker" if language == "en" else "TimeTrace · 电脑时间记录")
+        self._owner._post_script(self._owner.widget,"location.reload()")
+        if getattr(self._owner,'pomodoro',None) and self._owner.pomodoro.native.Visible:
+            self._owner._post_script(self._owner.pomodoro,"location.reload()")
+        return True
 
     def set_autostart(self, enabled):
         self._check_origin()
@@ -121,6 +148,32 @@ class DesktopAPI:
         directory = selected[0] if isinstance(selected, (tuple, list)) else selected
         settings.set_value("auto_export_dir", directory)
         return {"ok": True, "path": directory}
+
+    def preview_break(self, skin):
+        self._check_origin()
+        return self._owner.reminder.show(settings.get('sedentary_minutes',60), True, skin)
+
+    def export_report_image(self, date, encoded):
+        self._check_origin()
+        import base64
+        dashboard.day_bounds_ms(date)
+        if not isinstance(encoded, str) or len(encoded)>24000000:
+            raise ValueError("Invalid image size")
+        data=base64.b64decode(encoded,validate=True)
+        if not data.startswith(b'\x89PNG\r\n\x1a\n'):
+            raise ValueError("Invalid PNG")
+        selected=self._owner.window.create_file_dialog(
+            self._owner.webview.FileDialog.SAVE,save_filename=f"TimeTrace-{date}.png",
+            file_types=("PNG (*.png)",))
+        if not selected:
+            return False
+        target=Path(selected[0] if isinstance(selected,(tuple,list)) else selected)
+        if target.suffix.lower()!='.png':
+            with target.with_name(target.name+'.png').open('xb') as stream:
+                stream.write(data)
+        else:
+            target.write_bytes(data)
+        return True
 
     def export_data(self, date, scope, format):
         self._check_origin()
@@ -166,6 +219,18 @@ class WidgetAPI:
         result=work.widget(dashboard.DB_PATH,dashboard.TRACKER_STATUS or {})
         size={'小号':(186,186),'中号':(394,186),'大号':(394,508)}.get(result['mode'],(380,258))
         self._owner.apply_card_surface(result.get('card', {}).get('options', {}))
+        if result['mode']!='自定义':
+            self._fit(size)
+        return result
+
+    def fit_custom(self,width,height):
+        self._check_origin()
+        if not (type(width)==int and type(height)==int and 250<=width<=560 and 60<=height<=1000):
+            raise ValueError('Invalid widget dimensions')
+        self._fit((width,height))
+        return True
+
+    def _fit(self,size):
         if self._owner.card_size!=size:
             self._owner.widget.resize(*size)
             self._owner.card_size=size
@@ -173,6 +238,13 @@ class WidgetAPI:
             x,y=self._owner._widget_position(*size)
             if x is not None:
                 self._owner.widget.move(x,y)
+
+    def card_timer(self,minutes=0):
+        self._check_origin()
+        import work
+        result=work.call(dashboard.DB_PATH,dict(op='card_timer',minutes=minutes))
+        self._owner.show_pomodoro()
+        self._owner._post_script(self._owner.window,'window.refreshPomodoro?.()')
         return result
 
     def quick(self,action):
@@ -182,7 +254,7 @@ class WidgetAPI:
         if action in card_options.OPTIONS:
             opts = card_options.preferences(cycle=action)
             return opts
-        elif action in ('小号','中号','大号','原版'):
+        elif action in ('小号','中号','大号','自定义','原版'):
             import work,dashboard
             work.call(dashboard.DB_PATH,dict(op='widget',mode=action))
         elif action=='置顶':
@@ -231,11 +303,59 @@ def set_card_transparency(window, enabled):
     finally:
         gdi.DeleteObject(region)
 
+def timer_preferences():
+    return dict(theme=settings.get('pomodoro_theme','black'),locked=settings.get('pomodoro_locked',False),card=settings.get('pomodoro_card',False))
+
+
+class PomodoroAPI:
+    def __init__(self,owner):
+        self._owner=owner
+
+    def expand(self,opened):
+        owner=self._owner
+        if owner.pomodoro.get_current_url()!=owner.url+'/pomodoro.html':
+            raise PermissionError('Local timer only')
+        owner._animate_timer(bool(opened))
+
+    def command(self,action,minutes=0,timer_id=''):
+        import dashboard,work
+        owner=self._owner
+        if owner.pomodoro.get_current_url()!=owner.url+'/pomodoro.html':
+            raise PermissionError('Local timer only')
+        if action=='hide':
+            owner._break_notice_until=0
+            owner.hide_pomodoro()
+            return
+        if action=='break':
+            if owner._break_notice_until<=time.monotonic():
+                return None
+            work.call(dashboard.DB_PATH,dict(op='timer',action='休息',minutes=5))
+            owner._break_notice_until=0
+            owner._post_script(owner.window,'window.refreshPomodoro?.()')
+        elif action in ('暂停','继续','修改','结束'):
+            work.call(dashboard.DB_PATH,dict(op='timer',action=action,minutes=minutes,timer_id=timer_id))
+            owner._post_script(owner.window,'window.refreshPomodoro?.()')
+        elif action!='read':
+            raise ValueError('Unsupported command')
+        if action!='read' and owner.is_widget_visible():
+            owner._post_script(owner.widget,'refresh()')
+        data=work.call(dashboard.DB_PATH,dict(op='pulse'))
+        if data['timer']:
+            owner._break_notice_until=0
+        elif time.monotonic()<owner._break_notice_until:
+            return dict(notice=True,prefs=timer_preferences())
+        else:
+            owner.hide_pomodoro()
+        return dict(timer=data['timer'],now=data['now'],prefs=timer_preferences())
+
+
 class DesktopWindow:
     def __init__(self, url, stop_event, set_paused, get_autostart, set_autostart, hidden=False):
         import webview
         self.webview = webview
         self.url = url
+        from break_reminder import Reminder
+        self.reminder = Reminder(self)
         self.stop_event = stop_event
         self.quitting = False
         self.minimized = False
@@ -260,29 +380,64 @@ class DesktopWindow:
         self.assistant = ai_assist.Assistant(dashboard.DB_PATH)
         self.bridge = DesktopAPI(self, set_paused, get_autostart, set_autostart)
         self.window = webview.create_window(
-            "TimeTrace · 电脑时间记录", url + "/#today", js_api=self.bridge,
+            ("TimeTrace · Screen time tracker" if settings.get("language")=="en" else "TimeTrace · 电脑时间记录"), url + "/#today", js_api=self.bridge,
             width=1220, height=820, min_size=(900, 620), hidden=hidden,
             background_color="#F7F8FA", text_select=True)
         self.window.events.closing += self._closing
         self.window.events.loaded += self._loaded
         self.window.events.minimized += self._minimized
         self.window.events.restored += self._restored
+        self.pomodoro=None
+        self._break_notice_until=0
+        self._pomo_width=144
+        self._pomo_revision=0
+        self._pomo_move=None
         self.card_size=(380,258)
         widget_x, widget_y = self._widget_position()
         self.widget_bridge = WidgetAPI(self)
         self.widget = webview.create_window(
             "TimeTrace 桌面卡片", url + "/widget.html", js_api=self.widget_bridge,
-            width=380, height=258, min_size=(186, 186), x=widget_x, y=widget_y,
+            width=380, height=258, min_size=(186, 60), x=widget_x, y=widget_y,
             resizable=False, frameless=True, easy_drag=False, shadow=False,
             on_top=self._widget_on_top,
             hidden=not self._widget_visible, background_color="#111418",
             transparent=True, text_select=False)
-        self.widget.events.before_show += self._widget_before_show
+        self.widget.events.before_show += self._prepare_widget_form
         self.widget.events.shown += self._widget_shown
         self.widget.events.loaded += self._widget_loaded
         self.widget.events.closing += self._widget_closing
         self.widget.events.moved += self._widget_moved
         self.listener = None
+
+    def _prepare_widget_form(self):
+        # ShowInTaskbar recreates the HWND during WebView2 initialization.
+        # Filter later WinForms style writes before Explorer sees WS_EX_APPWINDOW.
+        self.widget.native.HandleCreated += self._guard_card_style
+        self._guard_card_style(self.widget.native, None)
+        self._widget_before_show()
+
+    def _guard_card_style(self, sender, event, holder=None):
+        api = ctypes.WinDLL("comctl32")
+        word, ptr = ctypes.c_size_t, ctypes.c_ssize_t
+        signature = (wt.HWND, wt.UINT, word, ptr)
+        proc = ctypes.WINFUNCTYPE(ptr, *signature, word, word)
+        api.DefSubclassProc.argtypes = signature
+        api.DefSubclassProc.restype = ptr
+        api.SetWindowSubclass.argtypes = [wt.HWND, proc, word, word]
+        api.RemoveWindowSubclass.argtypes = [wt.HWND, proc, word]
+
+        @proc
+        def guard(hwnd, msg, wp, lp, uid, data):
+            if msg == 0x007C and ctypes.c_int(wp).value == GWL_EXSTYLE and lp:  # WM_STYLECHANGING
+                styles = (wt.DWORD * 2).from_address(lp)
+                styles[1] = self._widget_exstyle(styles[1])
+            elif msg == 0x0082:  # WM_NCDESTROY
+                api.RemoveWindowSubclass(hwnd, guard, uid)
+            return api.DefSubclassProc(hwnd, msg, wp, lp)
+
+        (holder or self)._card_style_proc = guard
+        if not api.SetWindowSubclass(sender.Handle.ToInt64(), guard, 1, 0):
+            raise OSError("Unable to guard desktop card styles")
 
     def _widget_before_show(self):
         """The card belongs to the tray app and must never create a taskbar button."""
@@ -301,7 +456,7 @@ class DesktopWindow:
             self._apply_widget_click_through(self._widget_click_through, hwnd)
 
     @staticmethod
-    def _round_widget_window(hwnd, card_width=None):
+    def _round_widget_window(hwnd, card_width=None, capsule=None):
         """Clip the native window itself so no WebView background can show outside the card."""
         user32 = ctypes.WinDLL("user32", use_last_error=True)
         user32.GetClientRect.argtypes = [wt.HWND, ctypes.POINTER(wt.RECT)]
@@ -318,7 +473,10 @@ class DesktopWindow:
         else:
             dpi = 96
         corner = max(24, round(32 * dpi / 96))
-        if card_width:
+        if capsule is not None:
+            rect.right=round(rect.right*capsule/268)
+            corner=rect.bottom
+        elif card_width:
             corner = round(50 * rect.right / card_width)
         gdi32 = ctypes.WinDLL("gdi32", use_last_error=True)
         gdi32.CreateRoundRectRgn.argtypes = [ctypes.c_int] * 6
@@ -568,7 +726,7 @@ class DesktopWindow:
             return False
 
     def apply_card_surface(self, options):
-        clear = options.get('主题') == '全透明'
+        clear = options.get('主题') == '全透明' or options.get('custom',False)
         if getattr(self, '_clear_card', False) != clear:
             set_card_transparency(self.widget, clear)
             self._clear_card = clear
@@ -758,7 +916,7 @@ class DesktopWindow:
         else:
             self._send_visibility(self.window,True)
         if view:
-            self.window.evaluate_js(f"showView({json.dumps(view)})")
+            self.window.evaluate_js("window.openWork('番茄钟')" if view=='work' else f"showView({json.dumps(view)})")
 
     def _listen(self):
         while not self.stop_event.is_set():
@@ -767,6 +925,76 @@ class DesktopWindow:
                     self.show()
                 except Exception:
                     logging.getLogger("timetrace").exception("Unable to activate window")
+
+    def show_pomodoro(self):
+        if self.quitting:
+            return
+        if self.pomodoro is None:
+            x,y=18,110
+            try:
+                px,py=map(int,settings.get('pomodoro_position','').split(','))
+                _,area,scale=self._monitor(px,py)
+                x=max(area.left,min(px,area.right-round(268*scale)))
+                y=max(area.top,min(py,area.bottom-round(54*scale)))
+            except (TypeError,ValueError,OSError):
+                pass
+            self.pomodoro=self.webview.create_window(
+                'TimeTrace · Pomodoro',self.url+'/pomodoro.html',js_api=PomodoroAPI(self),
+                width=268,height=54,min_size=(268,54),x=x,y=y,
+                # DWM's default shadow draws a rectangular frame beyond the capsule region.
+                resizable=False,frameless=True,easy_drag=False,on_top=True,shadow=False,
+                hidden=True,transparent=True,background_color='#000000',text_select=False)
+            self.pomodoro.events.closing += self._pomodoro_closing
+            self.pomodoro.events.shown += self._style_pomodoro
+            self.pomodoro.events.moved += self._timer_moved
+        self._pomo_revision+=1
+        self._pomo_width=144
+        self.pomodoro.show()
+        set_card_transparency(self.pomodoro,True)
+        self._style_pomodoro()
+        lang=json.dumps(settings.get('language','zh-CN'))
+        self._post_script(self.pomodoro,'window.ttLanguage==='+lang+'?window.wakeTimer?.():location.reload()')
+
+    def _style_pomodoro(self):
+        handle=self.pomodoro.native.Handle
+        hwnd=wt.HWND(handle.ToInt64() if hasattr(handle,'ToInt64') else int(handle))
+        self._round_widget_window(hwnd,capsule=self._pomo_width)
+
+    def _timer_moved(self,x,y):
+        if self.quitting or x<=-30000 or y<=-30000:
+            return
+        if self._pomo_move:
+            self._pomo_move.cancel()
+        self._pomo_move=threading.Timer(.35,settings.set_value,args=('pomodoro_position',f'{int(x)},{int(y)}'))
+        self._pomo_move.daemon=True
+        self._pomo_move.start()
+
+    def _animate_timer(self,opened):
+        # Clip the native hit area too, so the collapsed tail passes desktop clicks through.
+        self._pomo_revision+=1
+        rev=self._pomo_revision
+        start=self._pomo_width
+        target=268 if opened else 144
+        if target==start:
+            return
+        # The compositor draws the antialiased edge. Only shrink the hit region
+        # after the CSS transition so the native clip never cuts into the curve.
+        if not opened:
+            time.sleep(.21)
+        if rev==self._pomo_revision and not self.quitting:
+            self._pomo_width=target
+            self._style_pomodoro()
+
+    def hide_pomodoro(self):
+        if self.pomodoro and not self.quitting:
+            self._post_script(self.pomodoro,'window.sleepTimer?.()')
+            self.pomodoro.hide()
+
+    def _pomodoro_closing(self):
+        if self.quitting or self.stop_event.is_set():
+            return True
+        self.hide_pomodoro()
+        return False
 
     def run(self):
         self.listener = threading.Thread(target=self._listen, daemon=True)
@@ -778,6 +1006,10 @@ class DesktopWindow:
 
     def quit(self):
         self.quitting = True
+        if getattr(self,"reminder",None):
+            self.reminder.destroy()
+        if getattr(self,"pomodoro",None):
+            self.pomodoro.destroy()
         if getattr(self, "widget", None):
             self.widget.destroy()
         self.window.destroy()

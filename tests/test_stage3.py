@@ -123,11 +123,15 @@ class Review(unittest.TestCase):
         body=self.query('报告',kind='周',date='2024-02-01')
         self.assertIn('0时05分',body)
         self.assertIn('2/7',body)
+        weekly=self.query('报告',kind='周',date='2024-02-01',visual=True)
+        self.assertEqual((weekly['count'],weekly['total'],weekly['days'][0]['date']),(2,300000,'2024-01-29'))
+        month=self.query('报告',kind='月',date='2024-02-01',visual=True)
+        self.assertEqual((len(month['days']),month['total']),(29,180000))
         self.assertIn('无记录',self.query('报告',kind='周'))
         self.assertNotEqual(self.query('报告',kind='周',body=body),self.query('报告',kind='周',body=body))
         review.scheduled(dashboard.DB_PATH)
         review.scheduled(dashboard.DB_PATH)
-        self.assertEqual(len(list((self.folder/'reports').glob('*auto*.md'))),4)
+        self.assertEqual(len(list((self.folder/'reports').glob('*auto*.md'))),2)
 
     def test_report_privacy_and_length(self):
         name='课程笔记'*120

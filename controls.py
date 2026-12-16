@@ -140,6 +140,17 @@ def diagnose(db,p):
 def call(owner,cmd,p):
     if cmd=='ai':
         return owner.assistant.call(p)
+    if cmd=='card_layout':
+        import work,card_options
+        if 'layout' in p:
+            card_options.preferences(layout=p['layout'])
+            work.call(dashboard.DB_PATH,dict(op='widget',mode='自定义'))
+            if not owner.is_widget_visible():
+                owner.set_widget_visible(True)
+            owner._post_script(owner.widget,'refresh()')
+            return True
+        return dict(card=work.widget(dashboard.DB_PATH,dashboard.TRACKER_STATUS or {},'自定义')['card'],
+                    defaults=card_options.layout_defaults())
     if cmd=='card_display':
         import card_options
         changes = {}
@@ -171,6 +182,8 @@ def call(owner,cmd,p):
     if cmd=='work':
         import work
         result=work.call(path,p)
+        if p.get('op')=='timer' and owner and owner.is_widget_visible():
+            owner._post_script(owner.widget,'refresh()')
         if p.get('op')=='widget' and p.get('show') is True:
             if owner.is_widget_visible():
                 owner.widget.evaluate_js("refresh();true")

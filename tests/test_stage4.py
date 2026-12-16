@@ -34,6 +34,20 @@ class Project(unittest.TestCase):
     def read(self):
         return self.cmd('read',date=self.date)
 
+    def test_simple_task(self):
+        with self.assertRaises(ValueError):
+            self.cmd('quick_start',name='  ')
+        key=self.cmd('quick_start',name=' 听力 ')
+        with self.assertRaises(ValueError):
+            self.cmd('quick_start',name='另一件事')
+        self.cmd('switch',task='')
+        self.assertEqual(self.cmd('quick_start',name='听力'),key)
+        data=self.cmd('read',date=self.date,tab='任务')
+        self.assertEqual(data['recent'],key)
+        self.assertEqual(data['current'],key)
+        self.assertEqual(data['tasks'][key]['project'],'')
+        self.assertEqual(len(data['projects']),1)
+
     def test_28_switch_and_manual_priority(self):
         self.now=self.start
         self.cmd('switch',task=self.task)
@@ -142,6 +156,76 @@ class Project(unittest.TestCase):
         self.assertEqual([plan[k] for k in ('ratio','other','idle','unknown','outside')],[.75,10*M,5*M,15*M,30*M])
         with self.assertRaises(ValueError):
             self.cmd('plan',start=s+90*M,end=s+150*M,task=self.task)
+
+    def test_standalone_timer(self):
+        t=self.cmd('timer',action='开始',minutes=25)
+        self.assertFalse(t['task'])
+        self.now+=M
+        self.assertEqual(self.cmd('timer',action='暂停')['left'],24*M)
+        self.assertFalse(self.cmd('timer',action='修改',minutes=7)['running'])
+        self.assertEqual(self.cmd('timer',action='继续')['left'],7*M)
+        self.assertTrue(self.cmd('timer',action='修改',minutes=4)['running'])
+        with self.assertRaises(ValueError):
+            self.cmd('timer',action='修改',minutes=0)
+        with self.assertRaises(ValueError):
+            self.cmd('timer',action='暂停',timer_id='stale')
+        self.cmd('timer',action='结束')
+        self.assertIsNone(self.read()['timer'])
+
+    def test_pomodoro_intervals(self):
+        self.cmd('timer',action='开始',minutes=15)
+        self.now+=3*M
+        self.cmd('timer',action='暂停')
+        self.now+=10*M
+        self.cmd('timer',action='修改',minutes=5)
+        self.cmd('timer',action='继续')
+        self.now+=5*M+1000
+        with self.conn:
+            work.heartbeat(self.conn,self.now,False)
+        self.cmd('timer',action='休息',minutes=5)
+        self.now+=5*M
+        with self.conn:
+            work.heartbeat(self.conn,self.now,False)
+        self.cmd('timer',action='开始',minutes=25)
+        self.now+=M
+        self.cmd('timer',action='结束')
+        self.assertEqual(self.cmd('pulse',stats=True)['focus'],dict(ms=9*M,count=1))
+
+    def test_pomodoro_midnight(self):
+        self.now=self.start-3*M
+        with patch.object(ledger,'now',side_effect=lambda:self.now):
+            self.cmd('timer',action='开始',minutes=10)
+            self.now+=10*M
+            with self.conn:
+                work.heartbeat(self.conn,self.now,False)
+            self.assertEqual(self.cmd('pulse',stats=True)['focus'],dict(ms=7*M,count=1))
+            with patch.object(work.ledger,'now',return_value=self.now):
+                with patch('settings.get',side_effect=lambda k,d=None:True if k=='pomodoro_card' else d):
+                    self.assertEqual(work.widget(dashboard.DB_PATH,dict(health='running'),'大号')['card']['focus']['count'],1)
+
+    def test_tray_presets(self):
+        import app
+        from unittest.mock import Mock
+        with patch.object(app,'desktop',Mock()),patch.object(app,'stop_event',Mock(is_set=lambda:False)):
+            for minutes in [15,25,45,60]:
+                app.start_focus(minutes)(Mock())
+                self.assertEqual(self.read()['timer']['left'],minutes*M)
+                app.start_focus(25)(Mock())
+                self.assertEqual(self.read()['timer']['left'],minutes*M)
+                self.cmd('timer',action='结束')
+
+    def test_card_timer(self):
+        with self.assertRaises(ValueError):
+            self.cmd('card_timer',minutes=42)
+        for minutes in (0,15,25,45,60):
+            self.assertTrue(self.cmd('card_timer',minutes=minutes)['running'])
+            self.assertEqual(self.read()['timer']['left'],(minutes or 25)*M)
+            self.now+=M
+            self.assertFalse(self.cmd('card_timer')['running'])
+            self.assertTrue(self.cmd('card_timer',minutes=60)['busy'])
+            self.assertTrue(self.cmd('card_timer')['running'])
+            self.assertEqual(self.read()['timer']['left'],((minutes or 25)-1)*M)
+            self.cmd('timer',action='结束')
 
     def test_35_timer(self):
         self.cmd('switch',task=self.task)
