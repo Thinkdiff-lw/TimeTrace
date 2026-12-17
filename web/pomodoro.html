@@ -61,7 +61,7 @@ body.paused #clock{color:var(--accent)}
 <script>
 const el=id=>document.getElementById(id), tr=(a,b)=>window.ttLanguage==='en'?b:a
 const form=document.querySelector('form'), main=document.querySelector('main')
-let data,active=true,busy=false,base=0
+let data,active=true,busy=false,base=0,paintTimer,readTimer,paintKey
 function styleTimer(prefs){
   document.body.dataset.theme=prefs.theme
   el('kind').classList.toggle('pywebview-drag-region',!prefs.locked)
@@ -103,6 +103,9 @@ function left(){
 function paint(){
   if(!active||!data)return
   const t=left()
+  const key=[t,data.running,data.kind,data.duration].join('/')
+  if(key===paintKey)return
+  paintKey=key
   el('clock').textContent=String(Math.floor(t/60)).padStart(2,'0')+':'+String(t%60).padStart(2,'0')
   el('clock').classList.toggle('long',t>=6000)
   document.body.classList.toggle('paused',!data.running)
@@ -129,17 +132,22 @@ async function send(action){
     base=performance.now()-(result.now-data.since)
     if(action==='修改')edit(false)
     paint()
-  }catch(e){el('clock').textContent='—'}
+  }catch(e){paintKey=null;el('clock').textContent='—'}
   finally{busy=false}
 }
-function wakeTimer(){el('done').hidden=true;active=true;edit(false);expand(document.documentElement.matches(':hover'));send('read')}
-function sleepTimer(){el('done').hidden=true;active=false;edit(false);clearTimeout(delay);data=null}
+function wakeTimer(){
+  clearInterval(paintTimer);clearInterval(readTimer)
+  paintTimer=setInterval(paint,250)
+  readTimer=setInterval(()=>send('read'),1500)
+  paintKey=null
+  el('done').hidden=true;active=true;edit(false);expand(document.documentElement.matches(':hover'));send('read')}
+function sleepTimer(){
+  clearInterval(paintTimer);clearInterval(readTimer)
+  el('done').hidden=true;active=false;edit(false);clearTimeout(delay);data=null}
 el('toggle').onclick=()=>data&&send(data.running?'暂停':'继续')
 el('edit').onclick=()=>{if(!data)return;edit(true);el('minutes').value=Math.max(1,Math.ceil(left()/60));el('minutes').select()}
 el('hide').onclick=()=>send('hide')
 el('cancel').onclick=()=>edit(false)
 form.onsubmit=e=>{e.preventDefault();send('修改')}
 window.addEventListener('pywebviewready',wakeTimer)
-setInterval(paint,250)
-setInterval(()=>send('read'),1500)
 </script>

@@ -12,8 +12,8 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
   const empty='<p class="set-tip">暂无记录</p>'
   let tab='番茄钟',state,generation=0,started=0
   const tr=(cn,en)=>window.ttLanguage==='en'?en:cn
-  host.innerHTML=button('wk-back','← 返回设置')+'<section class="tt-panel" id="wk-body"></section>'
-  on('wk-back',()=>showView(tab==='补录'?'calendar':'settings'))
+  host.innerHTML=button('wk-back',tr('← 返回时间轴','← Timeline'))+'<section class="tt-panel" id="wk-body"></section>'
+  on('wk-back',()=>showView('calendar'))
   $('wk-back').hidden=true
   const body=$('wk-body')
   const read=()=>call('read',{date:dateInput.value,tab})
@@ -29,7 +29,6 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
       document.querySelector('[data-view=calendar]').setAttribute('aria-current','page')
     }
     $('view-title').textContent=tab==='补录'?tr('补录','Offline activity'):tr('番茄钟','Pomodoro')
-    $('wk-back').textContent=tab==='补录'?tr('← 返回时间轴','← Timeline'):tr('← 返回设置','← Settings')
   }
   window.openWork=open
   window.workRefresh=run(async()=>{
@@ -159,22 +158,76 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
   })
   $('rv-layout').insertAdjacentHTML('afterend',button('wk-offline','添加活动'))
   on('wk-offline',()=>open('补录'))
-  $('tt-restore').insertAdjacentHTML('afterend',button('wk-migrate','整机迁移')+button('wk-import','合并设备备份')+button('wk-undo','撤销最近合并'))
-  on('wk-migrate',async()=>{
-    const r=await api('restore');if(!r)return
-    if(await dialog('整机迁移 · 下次启动替换','当前 '+r.current[0]+' 条 → 备份 '+r.target[0]+' 条，备份时间 '+esc(r.date)+'。请确认来源可信。启动时自动备份现状，保留本机组件位置、快捷键和导出目录。','安排迁移')){
-      await api('pending',{...r,migrate:true});toast('已安排，下次从托盘退出并启动源码版后生效')
+  const transferTitle=tr('换电脑与合并记录','Move or combine records')
+  $('tt-restore').insertAdjacentHTML('afterend',`
+    <section class="transfer-tools">
+      <strong>${transferTitle}</strong>
+      <p>${tr('旧电脑导出 ZIP 文件，新电脑直接导入。可合并两台电脑的记录，也可用旧电脑的数据替换本机。','Export a ZIP on the old PC and import it on the new PC. Combine records or replace local data.')}</p>
+      <div>${button('wk-pack',tr('导出迁移包','Export ZIP'))}${button('wk-open',tr('导入迁移包','Import ZIP'))}${button('wk-undo',tr('撤销最近合并','Undo last merge'))}</div>
+      <small>${tr('迁移包未加密，含私密记录和设置。只导入自己信任的文件，校验副本会保留在本机。','ZIP files contain unencrypted private records and settings. Import trusted files only. Verified copies stay on this PC.')}</small>
+      <details><summary>${tr('使用旧版备份文件夹','Use a backup folder')}</summary>
+        ${button('wk-import',tr('合并设备备份','Merge records'))}${button('wk-migrate',tr('整机迁移','Replace local data'))}
+      </details>
+      <div id="wk-result" role="status" translate="no"></div>
+    </section>`)
+  const when=iso=>esc(iso.replace('T',' '))
+  const busy=(id,fn)=>on(id,async()=>{
+    const controls=document.querySelectorAll('.transfer-tools button')
+    controls.forEach(b=>b.disabled=true)
+    $('wk-result').textContent=''
+    try{await fn()}finally{controls.forEach(b=>b.disabled=false)}
+  })
+  const history=()=>{$('tt-refresh').click()}
+  async function replaceData(r){
+    if(!r)return
+    const message='<p>'+tr('备份时间','Backup date')+' · '+when(r.date)+'</p><p>'+tr('本机记录','Local records')+' '+r.current[0]+' → '+r.target[0]+'</p><p>'+show(r.current[1])+' → '+show(r.target[1])+'</p>'+
+      tr('本机记录和设置将被替换。先自动备份现状，保留本机窗口位置、快捷键和备份路径。','Records and settings will be replaced after a safety backup. Local window positions, hotkeys and backup location are kept.')
+    if(await dialog(tr('整机迁移 · 替换本机数据','Replace local data'),message,tr('备份并重启迁移','Back up and restart'))){
+      const restarting=await api('pending',{folder:r.folder,token:r.token,migrate:true,restart:true})
+      toast(restarting?tr('正在重启迁移…','Restarting…'):tr('下次启动时迁移','Migration scheduled for next launch'))
     }
+  }
+  async function mergeData(v){
+    if(!v)return
+    const metrics=[[tr('新增','New'),v.added],[tr('重复','Duplicates'),v.duplicates],[tr('重叠','Overlaps'),v.conflicts],[tr('其他跳过','Other skipped'),v.blocked]]
+    const html='<p>'+tr('预计增加','Time added')+' <b>'+show(v.ms)+'</b></p><div class="transfer-counts">'+metrics.map(([k,n])=>'<span>'+k+' <b>'+n+'</b></span>').join('')+'</div><p>'+
+      tr('仅合并电脑使用记录。本机设置不变，时间重叠时保留本机，跳过整条外部记录。','Only activity records are added. Local settings stay unchanged. Any overlapping incoming record is skipped in full.')+'</p>'+
+      (v.legacy?tr('旧库没有设备标识，请核对重复记录。','Legacy backup without a device ID. Check for duplicates.'):'')+
+      (v.examples.length?'<details><summary>'+tr('查看重叠时段（最多 10 条）','Overlaps (up to 10)')+'</summary>'+v.examples.map(([a,b])=>stamp(a)+' – '+stamp(b)).join('<br>')+'</details>':'')
+    const ok=await dialog(tr('合并预览','Merge preview'),html,v.added?tr('备份后合并','Back up and merge'):tr('没有可新增的记录','Nothing to add'))
+    if(ok&&v.added){
+      const r=await api('merge',{folder:v.folder,token:v.token})
+      toast(tr('已合并 '+r.added+' 条','Merged '+r.added+' records'))
+      history()
+      await refresh()
+    }
+  }
+  busy('wk-pack',async()=>{
+    const r=await api('export_package')
+    if(!r)return
+    $('wk-result').textContent=tr('已导出 ','Exported ')+r.count+tr(' 条',' records')+' · '+(r.size/1048576).toFixed(2)+' MB · '+r.path
+    history()
   })
-  on('wk-import',async()=>{
-    const v=await api('import');if(!v)return
-    const ok=await dialog('设备 '+esc(v.device),'按本机时区合并电脑明细。仅导入无冲突记录，重叠保留本机。原设备完整记录留在备份。'+(v.legacy?'旧库无设备标识，请核对是否为重复副本。':'')+
-      '<p>新增 '+v.added+' 条 · '+show(v.ms)+' · 重复 '+v.duplicates+' · 跳过 '+v.blocked+' · 重叠 '+v.conflicts+'</p>'+v.examples.map(([a,b])=>stamp(a)+' 至 '+stamp(b)).join('<br>'),'备份后合并')
-    if(ok&&v.added){const r=await api('merge',v);toast('已合并 '+r.added+' 条');await refresh()}
+  busy('wk-open',async()=>{
+    const r=await api('open_package')
+    if(!r)return
+    const choice=await dialog(tr('选择导入方式','Choose import mode'),
+      '<p>'+when(r.date)+' · '+r.target[0]+tr(' 条',' records')+'</p><select id="transfer-choice"><option value="merge">'+
+      tr('合并记录 · 保留本机数据','Merge records · keep local data')+'</option><option value="replace">'+
+      tr('整机迁移 · 替换本机数据','Full migration · replace local data')+'</option></select>',tr('查看预览','Preview'))
+    if(!choice)return
+    if(choice['transfer-choice']==='replace')await replaceData(r)
+    else await mergeData(await api('preview_merge',{folder:r.folder}))
   })
-  on('wk-undo',async()=>{
+  busy('wk-migrate',async()=>replaceData(await api('restore')))
+  busy('wk-import',async()=>mergeData(await api('import')))
+  busy('wk-undo',async()=>{
     const v=await api('unmerge')
-    if(await dialog('撤销最近合并',esc(v.device)+' · '+v.count+' 条')){await api('unmerge',{token:v.id});await refresh()}
+    if(await dialog(tr('撤销最近合并','Undo last merge'),stamp(v.stamp)+' · '+v.count+tr(' 条。仅撤销这次导入的记录。',' records. Only this batch is removed.'))){
+      await api('unmerge',{token:v.id})
+      toast(tr('已撤销合并','Merge undone'))
+      await refresh()
+    }
   })
   if(currentView==='work')window.workRefresh()
 }

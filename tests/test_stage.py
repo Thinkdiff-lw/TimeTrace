@@ -447,6 +447,78 @@ class Stage(unittest.TestCase):
         self.assertEqual([r['category'] for r in self.search()],['学习','工作'])
         self.assertTrue(ledger.config(self.conn)['last']['path'])
 
+    def test_daily_rotation_and_history(self):
+        self.add(0,30)
+        root=self.folder
+        self.assertEqual(snapshots.preferences(root,{})['schedule'],'20:00')
+        manual=controls.call(None,'backup',{})
+        for day in range(1,10):
+            now=datetime(2026,12,day,21)
+            result=snapshots.check_daily(root/'activity.db',now)
+            self.assertTrue(result)
+            self.assertIsNone(snapshots.check_daily(root/'activity.db',now))
+            self.assertIsNone(snapshots.check_daily(root/'activity.db',now+timedelta(hours=12)))
+        rows=controls.call(None,'backups',{})['rows']
+        daily=[r for r in rows if r['kind']=='daily']
+        self.assertEqual([int(r['date'][8:10]) for r in daily],list(range(9,2,-1)))
+        self.assertTrue(all(r['size'] and r['count']==1 for r in daily))
+        self.assertEqual(snapshots.verify(manual['path'])['counts'],[1,30000])
+        preview=controls.call(None,'preview_backup',daily[0])
+        self.assertEqual(preview['target'],[1,30000])
+        controls.call(None,'schedule',{'time':''})
+        self.assertIsNone(snapshots.check_daily(root/'activity.db',datetime(2027,1,2,22)))
+
+    def test_rotation_interruption(self):
+        root=self.folder
+        dest=root/'copies'
+        for day in range(1,8):
+            snapshots.daily_backup(root,dest,datetime(2026,12,day))
+        rename=Path.rename
+        def fail(src,target):
+            if src.name=='writing':
+                raise OSError('Interrupted swap')
+            return rename(src,target)
+        with patch.object(Path,'rename',fail),self.assertRaises(OSError):
+            snapshots.daily_backup(root,dest,datetime(2026,12,8))
+        parent=snapshots.daily_directory(root,dest)
+        self.assertEqual(snapshots.verify(parent/'1')['date'][:10],'2026-12-01')
+        snapshots.daily_backup(root,dest,datetime(2026,12,8))
+        self.assertEqual(snapshots.verify(parent/'1')['date'][:10],'2026-12-08')
+
+    def test_live_samples_do_not_invalidate_settings(self):
+        stats=self.folder/'sedentary_stats.json'
+        stats.write_text('{"sit_s":10}')
+        original=Path.write_bytes
+        def changing(path,data):
+            result=original(path,data)
+            if path.name==stats.name:
+                stats.write_text('{"sit_s":15}')
+            return result
+        with patch.object(Path,'write_bytes',changing):
+            b=snapshots.backup(self.folder,self.folder/'copies')
+        snapshots.verify(b['path'])
+        self.assertEqual(json.loads((Path(b['path'])/stats.name).read_text())['sit_s'],10)
+        def edit_settings(path,data):
+            result=original(path,data)
+            if path.name==stats.name:
+                (self.folder/'settings.json').write_text('{"idle_threshold":456}')
+            return result
+        with patch.object(Path,'write_bytes',edit_settings),self.assertRaisesRegex(ValueError,'配置正在变化'):
+            snapshots.backup(self.folder,self.folder/'copies')
+
+    def test_backup_retry_and_alert(self):
+        notifications=[]
+        path=self.folder/'activity.db'
+        now=datetime(2026,12,8,22)
+        with patch.object(snapshots.shutil,'disk_usage',return_value=type('Space',(),{'free':0})):
+            for _ in range(2):
+                with self.assertRaises(ValueError):
+                    snapshots.check_daily(path,now,notifications.append)
+        self.assertEqual(len(notifications),1)
+        self.assertTrue(ledger.config(self.conn)['backup_error'])
+        self.assertTrue(snapshots.check_daily(path,now))
+        self.assertFalse(ledger.config(self.conn)['backup_error'])
+
     def test_06_startup_restore(self):
         self.add(0,30)
         dest=self.folder/'snap'

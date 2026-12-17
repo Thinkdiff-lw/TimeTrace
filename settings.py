@@ -21,6 +21,7 @@ DEFAULTS = {
     "auto_export_enabled": False,  # 是否每天定时自动导出 CSV
     "auto_export_time": "23:55",   # 每天导出时刻 HH:MM
     "auto_export_dir": "",         # 导出目录（留空 = 程序旁 exports 文件夹）
+    "goal_skin": "ring",
     "sedentary_skin": "pill",
     "sedentary_enabled": True,     # 久坐提醒开关
     "sedentary_minutes": 60,       # 分钟：连续使用满这么久开始提醒
@@ -52,6 +53,8 @@ def _coerce(key, value):
         return value
     if key in ("auto_review","system_theme"):
         return bool(value)
+    if key == "goal_skin":
+        return value if value in ("ring","pill","toast") else None
     if key == "sedentary_skin":
         return value if value in ("pill","toast","center") else None
     if key == "idle_threshold":

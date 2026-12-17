@@ -213,12 +213,12 @@ def query_trends(days: int = 14) -> dict:
     cfg = categories.load_config()
     if not labels:
         return {"days": [], "categories": categories.category_names(cfg)}
-    byday=performance.daily(DB_PATH,labels)
+    byday=performance.trend_totals(DB_PATH,labels)
     out = []
     for i in range(days):
         ds = (start + timedelta(days=i)).strftime("%Y-%m-%d")
-        cats = {k:v/1000 for k,v in byday[ds].cats.items()}
-        out.append({"date": ds, "total": byday[ds].total/1000, "cats": cats})
+        cats = {k:v/1000 for k,v in byday[ds].items()}
+        out.append({"date": ds, "total": sum(byday[ds].values())/1000, "cats": cats})
     return {"days": out, "categories": categories.category_names(cfg)}
 
 
@@ -414,7 +414,7 @@ class _Handler(BaseHTTPRequestHandler):
             with open(os.path.join(WEB_DIR,"locale.js"),"rb") as f:
                 self._send(200,header.encode("utf8")+f.read(),"text/javascript; charset=utf-8")
             return
-        static_files = {"/break.html": ("break.html","text/html; charset=utf-8"),"/stretch.png": ("stretch.png","image/png"),"/reports.js": ("reports.js","text/javascript; charset=utf-8"),"/card-editor.js": ("card-editor.js","text/javascript; charset=utf-8"),"/pomodoro.html": ("pomodoro.html","text/html; charset=utf-8"),"/overview.js": ("overview.js","text/javascript; charset=utf-8"),"/ai.js": ("ai.js","text/javascript; charset=utf-8"),"/cards.js": ("cards.js","text/javascript; charset=utf-8"),"/work.js": ("work.js","text/javascript; charset=utf-8"),"/review.js": ("review.js","text/javascript; charset=utf-8"),"/timeline.js": ("timeline.js","text/javascript; charset=utf-8"),"/stage.js": ("stage.js","text/javascript; charset=utf-8"),"/app.css": ("app.css", "text/css; charset=utf-8"),
+        static_files = {"/goal.html": ("goal.html","text/html; charset=utf-8"),"/break.html": ("break.html","text/html; charset=utf-8"),"/stretch.png": ("stretch.png","image/png"),"/reports.js": ("reports.js","text/javascript; charset=utf-8"),"/card-editor.js": ("card-editor.js","text/javascript; charset=utf-8"),"/pomodoro.html": ("pomodoro.html","text/html; charset=utf-8"),"/overview.js": ("overview.js","text/javascript; charset=utf-8"),"/ai.js": ("ai.js","text/javascript; charset=utf-8"),"/cards.js": ("cards.js","text/javascript; charset=utf-8"),"/work.js": ("work.js","text/javascript; charset=utf-8"),"/review.js": ("review.js","text/javascript; charset=utf-8"),"/timeline.js": ("timeline.js","text/javascript; charset=utf-8"),"/stage.js": ("stage.js","text/javascript; charset=utf-8"),"/app.css": ("app.css", "text/css; charset=utf-8"),
                         "/desktop.js": ("desktop.js", "text/javascript; charset=utf-8"),
                         "/widget.css": ("widget.css", "text/css; charset=utf-8"),
                         "/widget.js": ("widget.js", "text/javascript; charset=utf-8")}

@@ -65,6 +65,8 @@ class Review(unittest.TestCase):
             expected=[[k,[d.category_hours[metric,h] for h in range(24)] if metric else d.hours]
                       for k,d in stats.items() if d.total]
             self.assertEqual(performance.heat_hours(dashboard.DB_PATH,keys,metric),expected)
+            self.assertEqual(performance.trend_totals(dashboard.DB_PATH,keys),
+                             {k:d.cats for k,d in stats.items()})
         compare()
         try:
             settings.set_value('day_start',95)
@@ -74,6 +76,7 @@ class Review(unittest.TestCase):
             compare('学习')
             with self.conn:
                 ledger.put(self.conn,'privacy',{'app:test.exe':4})
+            compare()
             self.assertEqual(performance.heat_hours(dashboard.DB_PATH,keys),[])
         finally:
             settings.set_value('day_start',0)

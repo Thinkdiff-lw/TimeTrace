@@ -5,10 +5,73 @@ from pathlib import Path
 import json
 import sqlite3
 import shutil
+from datetime import datetime
+import uuid
+import zipfile
+import hashlib
 
 import ledger
 import snapshots
 import work
+
+
+def export_package(root, target):
+    """Keep the verified local snapshot as a recovery point. Never overwrite an archive."""
+    root,target=Path(root),Path(target)
+    if target.suffix.lower()!='.zip':
+        target=target.with_name(target.name+'.zip')
+    if target.exists():
+        raise ValueError('同名文件已存在，请换一个文件名')
+    result=snapshots.backup(root,root/'迁移导出')
+    source=Path(result['path'])
+    meta=snapshots.verify(source)
+    with zipfile.ZipFile(target,'x',compression=zipfile.ZIP_DEFLATED,compresslevel=3) as out:
+        for name in (*meta['files'],'manifest.json'):
+            out.write(source/name,name)
+    with zipfile.ZipFile(target) as check:
+        if check.testzip() is not None:
+            raise ValueError('迁移包校验失败')
+    return dict(path=str(target),size=target.stat().st_size,count=meta['counts'][0])
+
+
+def unpack_package(root, archive):
+    """Only materialize known files, under an app-owned location. Reuse verified copies."""
+    root,archive=Path(root),Path(archive)
+    with snapshots.lock, zipfile.ZipFile(archive) as src:
+        names=src.namelist()
+        if (len(names)!=len(set(names)) or 'manifest.json' not in names or 'activity.db' not in names
+                or not set(names)<=set((*snapshots.FILES,'manifest.json'))
+                or src.getinfo('manifest.json').file_size>65536):
+            raise ValueError('迁移包文件清单异常')
+        meta=json.loads(src.read('manifest.json'))
+        if (not isinstance(meta,dict) or meta.get('version')!=1 or not isinstance(meta.get('files'),dict)
+                or set(meta['files'])!=set(names)-{'manifest.json'}):
+            raise ValueError('迁移包版本或清单不匹配')
+        datetime.fromisoformat(meta['date'])
+        parent=root/'迁移导入'
+        parent.mkdir(exist_ok=True)
+        if parent.is_symlink() or parent.is_junction():
+            raise ValueError('迁移目录异常')
+        folder=parent/ledger.digest(meta)
+        if folder.exists():
+            for name,digest in meta['files'].items():
+                with src.open(name) as stream:
+                    if hashlib.file_digest(stream,'sha256').hexdigest()!=digest:
+                        raise ValueError('迁移包校验失败')
+            if folder.is_symlink() or folder.is_junction() or snapshots.verify(folder)!=meta:
+                raise ValueError('本地迁移副本校验失败')
+            return folder
+        size=sum(item.file_size for item in src.infolist())
+        if size>shutil.disk_usage(root).free-16*1024**2:
+            raise ValueError('解包空间不足')
+        stage=parent/('pending-'+uuid.uuid4().hex)
+        stage.mkdir()
+        for name in names:
+            with src.open(name) as reader, (stage/name).open('xb') as writer:
+                shutil.copyfileobj(reader,writer,1024*1024)
+        snapshots.verify(stage)
+        stage.rename(folder)
+        return folder
 
 
 def merge(root,folder,token=None):

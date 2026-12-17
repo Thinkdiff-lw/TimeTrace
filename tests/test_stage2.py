@@ -28,6 +28,27 @@ class StageTwo(unittest.TestCase):
     date=datetime.now().strftime('%Y-%m-%d')
     start=day_bounds_ms(date)[0]+3600000
 
+    def test_refresh_revision_subset(self):
+        a=self.add(0,40)
+        b=self.add(50,30)
+        self.apply('category',[[a,0]],'学习')
+        self.apply('category',[[a,0]],'娱乐')
+        self.apply('category',[[b,0]],'工作')
+        expected=[r for r in ledger.sources(self.conn) if r['id']==a]
+        self.assertTrue(expected)
+        self.assertEqual(list(ledger.sources(self.conn,ids=iter([a,a]))),expected)
+        self.assertEqual(list(ledger.sources(self.conn,ids=[])),[])
+        self.assertEqual(ledger.latest(self.conn,[a]),{a:ledger.latest(self.conn)[a]})
+
+    def test_refresh_cache_evicts_older_days(self):
+        from collections import OrderedDict
+        days=OrderedDict((i,performance.Day()) for i in range(4))
+        for d in days.values():
+            d.pages.update(['a','b'])
+        with patch.object(performance,'_cache',days),patch.object(performance,'PAGE_LIMIT',4):
+            performance.trim_days()
+            self.assertEqual(list(days),[2,3])
+
     def test_14_cross_day_and_exact_end(self):
         self.start=day_bounds_ms('2026-02-01')[0]-600000
         self.add(0,1200)

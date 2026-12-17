@@ -45,12 +45,14 @@ def initialize(db, fresh=False):
             db.execute(f"""CREATE TRIGGER IF NOT EXISTS tt_epoch_{event} AFTER {event} ON activity
                 {condition} BEGIN UPDATE tt_epoch SET generation=generation+1; END""")
 
-def config(db, *, recorder=False):
+def config(db, *, recorder=False, pulse=False):
     if not db.execute("SELECT 1 FROM sqlite_master WHERE name='tt_config'").fetchone():
         return dict(privacy={'*':0},rules=[],audio='compat')
     sql = "SELECT key,value FROM tt_config"
     if recorder:
         sql += " WHERE key IN ('schema','work_version','privacy','audio','rules','prompt')"
+    elif pulse:
+        sql += " WHERE key IN ('schema','work_version','timer','candidate','prompt')"
     cfg={k:json.loads(v) for k,v in db.execute(sql)}
     if cfg.get('work_version',1)!=1:
         raise ValueError('项目数据版本不兼容')
@@ -160,14 +162,24 @@ def classify(row,cfg,index,manual=None):
         return cat,True,reason+'当前映射 · '+row['app']
     return '其他',False,reason+'未分类'
 
-def latest(db):
+def latest(db,ids=None):
+    if ids is not None:
+        # Seek the newest version per requested source via tt_source(source,version).
+        # A card refresh normally needs just the current foreground row.
+        query='''SELECT source,version,result FROM tt_history WHERE version IN (
+                 SELECT (SELECT version FROM tt_history WHERE source=j.value
+                         ORDER BY version DESC LIMIT 1) FROM json_each(?) AS j)'''
+        return {i:(v,json.loads(data)) for i,v,data in db.execute(query,(json.dumps(ids),))}
+
     return {i:(v,json.loads(data)) for i,v,data in db.execute(
         'SELECT source,version,result FROM tt_history WHERE version IN (SELECT max(version) FROM tt_history GROUP BY source)')}
 
 def sources(db,lower=None,upper=None,raw=False,overrides=None,ids=None):
     cfg=config(db)
     modern='schema' in cfg
-    changes=latest(db) if modern else {}
+    if ids is not None:
+        ids=list(ids)
+    changes=latest(db,ids) if modern else {}
     if overrides:
         changes.update({i:(0,parts) for i,parts in overrides.items()})
     index=categories.build_index(categories.load_config())
@@ -186,7 +198,7 @@ def sources(db,lower=None,upper=None,raw=False,overrides=None,ids=None):
     pending=write_buffer.position(db)
     if ids is not None:
         scope='a.id IN (SELECT value FROM json_each(?))'
-        args=[json.dumps(list(ids))]
+        args=[json.dumps(ids)]
     elif lower is not None:
         # Only long legacy segments can start more than an hour before the range.
         scope="""a.id IN (SELECT id FROM activity WHERE start_ts>=? AND start_ts<?

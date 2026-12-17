@@ -380,7 +380,7 @@ def read(db,p,cfg,now):
 def command(db,p,now=None):
     now=ledger.now() if now is None else now
     op=p['op']
-    cfg=ledger.config(db)
+    cfg=ledger.config(db,pulse=op=='pulse' and not (p.get('task') or p.get('project')))
     tasks=cfg.get('tasks',{})
     projects=cfg.get('projects',{})
     tid=p.get('task','')

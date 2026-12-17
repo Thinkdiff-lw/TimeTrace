@@ -200,11 +200,12 @@ html, body, .sidebar, button, input, select { transition: background-color 160ms
 .tt-panel {margin:12px 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
 .tt-panel details+details{border-top:1px solid var(--line)}
 .tt-panel summary,.tt-cell summary{cursor:pointer;font-weight:600;padding:9px 0}
-.tt-panel input,.tt-panel select,.tt-panel textarea,.tt-panel button,.tt-cell button{background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:7px 10px;border-radius:7px;margin:4px;font:inherit;max-width:100%}
+.tt-panel input,.tt-panel select,.tt-panel textarea,.tt-panel button,.tt-cell button{background:var(--surface);color:var(--ink);border:1px solid var(--line);padding:7px 10px;border-radius:var(--control-radius);margin:4px;font:inherit;max-width:100%}
 .tt-panel input:not([type=checkbox]){width:148px}
 .tt-panel input[type=datetime-local]{width:250px}
 .tt-panel button,.tt-cell button{background:var(--fill);cursor:pointer}
-.tt-panel button:hover,.tt-cell button:hover,.tt-current{background:var(--status-bg);color:var(--status-ink)}
+.tt-panel button:where(:enabled:hover),.tt-cell button:where(:enabled:hover){background:var(--surface-hover);color:var(--ink)}
+.tt-current{background:var(--status-bg);color:var(--status-ink)}
 .tt-panel pre{white-space:pre-wrap}
 dialog.tt-panel{margin:auto;width:min(560px,90vw);max-height:85vh;padding:24px}
 dialog.tt-panel::backdrop{background:#16223464}
@@ -363,8 +364,8 @@ dialog.tt-panel button[value=yes]{background:var(--ink);color:var(--surface)}
 @media(max-width:980px){#view-review,.heat-card{padding:14px}.heat-metrics{gap:8px}.heat-metrics>div+div{padding-left:10px}.heat-top .heat-toggle button{padding:5px 8px}}
 
 /* Desktop overview: calm canvas, white surfaces and green progress. */
-:root{--paper:#f2f3f5;--sidebar:var(--paper);--ink:#15171c;--muted:#71757e;--line:#e1e4e8;--hair:#e8eaed;--accent:#119b73;--ikb:#2774df;--panel-radius:24px}
-html[data-theme=dark]{--sidebar:var(--paper);--accent:#51d6a7}
+:root{--paper:#f2f3f5;--sidebar:var(--paper);--ink:#15171c;--muted:#71757e;--line:#e1e4e8;--hair:#e8eaed;--accent:#119b73;--ikb:#2774df;--panel-radius:24px;--action-bg:#087657;--control-radius:10px}
+html[data-theme=dark]{--sidebar:var(--paper);--accent:#51d6a7;--action-bg:#097758}
 .sidebar{border:0;padding:20px 12px 16px;overflow:auto}
 .app-brand{padding:0 5px 24px}
 .app-brand img{width:25px;height:25px;border-radius:7px}
@@ -568,7 +569,7 @@ html:lang(en) .pref-group .set-tip{min-width:160px;flex:1}
 .pomo>div{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:12px 0}
 .pomo label input{margin:0 12px;text-align:center}
 .pomo button{padding:10px 18px}
-.pomo [data-ref="开始"],.pomo [data-ref="继续"]{background:#09795c;color:white}
+.pomo [data-ref="开始"],.pomo [data-ref="继续"]{background:var(--action-bg);color:white}
 .pomo p{font-size:13px;line-height:1.7}
 
 .pomo .pomo-style{flex-wrap:wrap;gap:12px}.pomo-style label{display:flex;align-items:center;gap:6px}.pomo .pomo-style input{margin:0;accent-color:#08785d}
@@ -625,9 +626,9 @@ body[data-view-name=reports] :is(.date-controls,#export,#view-subtitle){display:
 #view-reports .rp-tools button{border:0;border-radius:10px;padding:7px 14px;margin:0;background:var(--surface);color:var(--ink)}
 #view-reports .heat-toggle{background:var(--surface)}
 #view-reports .heat-toggle button{background:none}
-#view-reports button[data-period][aria-pressed=true]{background:#00885f;color:white}
+#view-reports button[data-period][aria-pressed=true]{background:var(--action-bg);color:white}
 #rp-menu{position:relative;margin-left:auto}
-#view-reports #rp-toggle{background:#00885f;color:white}
+#view-reports #rp-toggle{background:var(--action-bg);color:white}
 #rp-options{position:absolute;top:calc(100% + 6px);right:0;z-index:5;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 10px 26px #0002;width:max-content;max-width:90cqw}
 #view-reports #rp-options button{display:block;text-align:left;width:100%;padding:10px 14px}
 #view-reports #rp-options button:hover{background:var(--fill)}
@@ -674,3 +675,29 @@ body[data-view-name=reports] :is(.date-controls,#export,#view-subtitle){display:
 .rp-key{display:flex;align-items:center;gap:6px;justify-content:flex-end;color:var(--muted);font-size:12px;margin:-35px 0 14px}
 .rp-key i{width:75px;height:10px;border-radius:4px;background:linear-gradient(90deg,#e0f7ef,#82dfba,#007c55)}
 @container(max-width:560px){.rp-key{margin:0 0 8px}}
+
+.backup-box{display:grid;gap:12px;min-width:0;padding:12px 0}
+.backup-box small{color:var(--muted);line-height:1.6}
+.backup-line{display:flex;align-items:center;gap:12px;flex-wrap:wrap;min-width:0}
+.backup-line>button:last-child{margin-left:auto}
+#tt-path{overflow-wrap:anywhere;flex:1;min-width:120px}
+#tt-history{max-height:310px;overflow:auto;font-variant-numeric:tabular-nums}
+#tt-history .backup-line{border-top:1px solid var(--hair);padding:9px 4px}
+#tt-history span:first-child{min-width:4em;color:var(--muted)}
+#tt-backup{background:var(--action-bg);color:white;border-color:transparent}
+#tt-restore{justify-self:start}
+
+.transfer-tools{padding-top:18px;margin-top:6px;border-top:1px solid var(--hair);overflow-wrap:anywhere}
+.transfer-tools>div,.transfer-counts{display:flex;flex-wrap:wrap;gap:8px}
+.transfer-tools small,.transfer-tools p{display:block;color:var(--muted);margin:10px 0;line-height:1.6}
+.transfer-tools summary{cursor:pointer;margin:10px 0}
+.transfer-tools #wk-open{background:var(--action-bg);color:white;border-color:transparent}
+.transfer-counts span{flex:1 0 85px;padding:12px;border:1px solid var(--hair);border-radius:14px}
+.transfer-counts b{display:block;font-size:22px;margin-top:4px}
+#transfer-choice{max-width:100%}
+
+:is(.pomo [data-ref="开始"],.pomo [data-ref="继续"],#rp-toggle,#tt-backup,#wk-open):enabled:hover{filter:brightness(1.1)}
+.tt-panel button:disabled,.tt-cell button:disabled{cursor:default}
+.pomo>div{flex-wrap:wrap;gap:8px}
+.pomo label{min-width:0;overflow-wrap:anywhere}
+.pomo label input[type=number]{max-width:calc(100% - 24px)}

@@ -254,6 +254,35 @@ class Project(unittest.TestCase):
             self.assertNotIn('name',data)
             self.assertEqual(data['mode'],mode)
 
+    def test_transfer_package(self):
+        import zipfile
+        self.add(0,60)
+        root=self.folder
+        target=root/'迁移样例'
+        result=transfer.export_package(root,target)
+        self.assertEqual(result['count'],1)
+        archive=Path(result['path'])
+        with self.assertRaises(ValueError):
+            transfer.export_package(root,target)
+        folder=transfer.unpack_package(root,archive)
+        self.assertEqual(snapshots.verify(folder)['counts'],[1,60000])
+        self.assertEqual(transfer.unpack_package(root,archive),folder)
+        self.assertEqual(transfer.merge(root,folder)['duplicates'],1)
+        with zipfile.ZipFile(archive) as src:
+            for mode in ('traversal','changed'):
+                bad=root/(mode+'.zip')
+                with zipfile.ZipFile(bad,'w') as out:
+                    for name in src.namelist():
+                        data=src.read(name)
+                        if mode=='changed' and name=='activity.db':
+                            data+=b'changed'
+                        out.writestr(name,data)
+                    if mode=='traversal':
+                        out.writestr('../escape.txt','bad')
+                with self.assertRaises(ValueError):
+                    transfer.unpack_package(root,bad)
+        self.assertFalse((root/'迁移导入'/'escape.txt').exists())
+
     def test_37_merge(self):
         self.add(0,600)
         self.add(600,600)
@@ -338,7 +367,8 @@ class Project(unittest.TestCase):
         import settings
         settings.set_value('widget_position','500,300')
         self.add(0,600)
-        source=snapshots.backup(self.folder,self.folder/'migration')['path']
+        device=ledger.config(self.conn)['device']
+        source=transfer.unpack_package(self.folder,transfer.export_package(self.folder,self.folder/'migration.zip')['path'])
         settings.set_value('widget_position','-700,120')
         self.add(600,300)
         self.conn.close()
@@ -349,6 +379,7 @@ class Project(unittest.TestCase):
         self.assertEqual(settings.load_settings()['widget_position'],'-700,120')
         with snapshots.readonly(Path(dashboard.DB_PATH)) as db:
             self.assertIn(self.task,ledger.config(db)['tasks'])
+            self.assertNotEqual(device,ledger.config(db)['device'])
 
     def test_37_version_rejected(self):
         with self.conn:

@@ -44,9 +44,13 @@ function updateLive(state) {
   const button = document.getElementById('pause-recording');
   livePaused = Boolean(state?.paused);
   const healthy = state?.health === 'running';
-  label.textContent = !state ? '历史数据模式' : state.health === 'error' ? '记录异常'
+  const next = !state ? '历史数据模式' : state.health === 'error' ? '记录异常'
     : state.health === 'starting' ? '正在启动' : state.health === 'stopped' ? '记录已停止'
     : state.paused ? '已暂停记录' : state.locked ? '已锁屏' : state.excluded ? '当前内容已排除' : state.active ? '正在记录' : '空闲中';
+  if(label.dataset.status===next && button.dataset.paused===String(livePaused))return
+  button.dataset.paused=String(livePaused)
+  label.dataset.status=next
+  label.textContent=next
   dot.className = 'live-dot' + (healthy && !state.paused ? ' running' : state ? ' paused' : '');
   button.textContent = livePaused ? '恢复记录' : '暂停记录';
 }
@@ -179,3 +183,68 @@ function visibleInterval(callback,ms){
   document.addEventListener('visibilitychange',sync);
   sync();
 }
+
+// Keep the release text out of HTML and all installer paths out of the bridge.
+;(() => {
+  const el = name => document.getElementById('update-'+name)
+  const en = window.ttLanguage === 'en'
+  const t = (zh,english) => en ? english : zh
+  const messages = {
+    current:t('已是最新版本','You’re up to date'),
+    skipped:t('已跳过此版本，手动检查仍可查看','Skipped. Check manually to see it again.'),
+    expired:t('请重新检查更新','Check for updates again'),
+    busy:t('正在处理更新','Update in progress'),
+    failed:t('更新未完成，请检查网络、磁盘空间或安装包校验信息后重试。','Update failed. Check connectivity, disk space and package verification.'),
+    desktop:t('请在安装版中更新','Use the installed desktop app to update'),
+    timer:t('请先结束番茄钟，再安装更新','Finish your focus timer before installing'),
+    installing:t('即将退出、备份并重启…','Backing up and restarting…')
+  }
+  let connected=false, digest=null, busy=false
+  function show(message,offer=null) {
+    el('panel').hidden=false
+    el('status').textContent=message
+    el('notes').textContent=offer?.notes || ''
+    digest=offer?.digest
+    el('install').hidden=el('skip').hidden=!digest
+  }
+  async function run(action,value=null) {
+    if(busy) return
+    busy=el('check').disabled=el('auto').disabled=true
+    try {
+      if(action==='check') show(t('正在检查 GitHub…','Checking GitHub…'))
+      if(action==='install') show(t('正在下载并校验安装包…','Downloading and verifying…'))
+      const result=await window.pywebview.api.software_update(action,value)
+      if(typeof result.auto==='boolean') el('auto').checked=result.auto
+      else if(result.status==='available') {
+        const title='TimeTrace '+result.version+' · '+(result.size/1048576).toFixed(1)+' MB'
+        show(title,result)
+        if(action==='daily') toast(t('发现新版本，前往设置查看 ','Update available in Settings: ')+title)
+      } else if(result.status!=='idle' && action!=='daily') show(messages[result.status] || messages.failed)
+    } catch {
+      if(action!=='daily') show(messages.failed)
+    } finally {
+      busy=el('check').disabled=el('auto').disabled=false
+    }
+  }
+  async function connect() {
+    if(connected || !window.pywebview?.api?.software_update) return
+    connected=true
+    el('check').onclick=()=>run('check')
+    el('auto').onchange=async()=>{
+      await run('auto',el('auto').checked)
+      daily()
+    }
+    el('skip').textContent=t('跳过此版本','Skip version')
+    el('skip').onclick=()=>run('skip',digest)
+    el('install').textContent=t('下载并安装','Download and install')
+    el('install').onclick=()=>{
+      if(confirm(t('安装后会自动重启 TimeTrace，并备份旧程序和本地数据。继续吗？','TimeTrace will restart and back up the app and local data. Continue?'))) run('install',digest)
+    }
+    const daily=()=>{if(el('auto').checked && !digest) run('daily')}
+    await run('preferences')
+    daily()
+    setInterval(daily,3600000)
+  }
+  window.addEventListener('pywebviewready',connect)
+  connect()
+})()

@@ -82,7 +82,7 @@ class AutostartTests(unittest.TestCase):
     def test_source_entry_relaunches_with_project_runtime(self):
         project = Path(app.__file__).resolve().parent
         runtime_dir = project / ".venv-desktop" / "Scripts"
-        with patch.object(app.sys, "executable", r"D:\Example\Python\python.exe"), \
+        with patch.object(app.sys, "executable", r"D:\software\python\python.exe"), \
              patch.object(app.sys, "argv", [str(project / "app.py"), "--background"]), \
              patch.object(app.Path, "is_file", return_value=True), \
              patch.object(app.subprocess, "Popen") as launch:

@@ -1,4 +1,5 @@
 """Read-only projections for date navigation and daily reports."""
+import json
 import sqlite3
 import os
 import time
@@ -120,67 +121,155 @@ def _observed_dates(db):
     return sorted(found,reverse=True)
 
 
-def heat_hours(path, labels, metric=''):
-    """Aggregate contiguous calendar days without retaining page titles or rankings."""
+_stats_cache=OrderedDict()
+_stats_lock=threading.Lock()
+
+
+def heat_hours(path,labels,metric=''):
+    return _statistics(path,labels,metric,False)
+
+
+def trend_totals(path,labels):
+    return _statistics(path,labels,'',True)
+
+
+def _statistics(path,labels,metric,trend):
+    if not labels or not os.path.exists(path):
+        return {k:Counter() for k in labels} if trend else []
+    with snapshot(path) as db:
+        version,tail=token(db,path)
+        pending=write_buffer.position(db)
+        if version is not None:
+            last=ledger.digest(db.execute('SELECT * FROM activity WHERE id=?',(tail,)).fetchone())
+            key=(version,tail,last,pending,tuple(labels),metric,trend)
+            with _stats_lock:
+                if key in _stats_cache:
+                    _stats_cache.move_to_end(key)
+                    return _stats_cache[key]
+        data=_aggregate(db,labels,metric,trend,pending)
+        if version is not None:
+            with _stats_lock:
+                _stats_cache[key]=data
+                while len(_stats_cache)>6:
+                    _stats_cache.popitem(last=False)
+        return data
+
+
+def _stat_rows(db,lo,hi,pending,classified,uniform):
+    """Skip detail columns only if they cannot affect visibility or classification."""
+    cfg=ledger.config(db)
+    ex=exclude._get_sets()
+    restricted=ex['apps'] or ex['domains'] or 4 in cfg['privacy'].values()
+    if 'schema' not in cfg or (classified and (cfg.get('tasks') or cfg['rules'])):
+        for r in ledger.sources(db,lo,hi):
+            yield r['start'],r['end'],r['active_ms'],r['category']
+        return
+    changed={i for i, in db.execute('SELECT DISTINCT source FROM tt_history')}
+    if pending:
+        changed.add(pending[0])
+    fields=',a.app,a.domain' if restricted or classified else ''
+    join=''
+    if classified:
+        fields+=',m.category'
+        join=' LEFT JOIN tt_meta m ON m.id=a.id'
+        index=categories.build_index(categories.load_config())
+    sql=f'SELECT a.id,a.start_ts,a.end_ts,a.active_ms{fields} FROM activity a{join} WHERE a.active_ms>0 AND '
+    # Split ordinary segments and older multi-hour records to use the range indexes.
+    query=sql+'a.start_ts>=? AND a.start_ts<? AND (a.end_ts>? OR a.start_ts>=?) UNION ALL '+sql+(
+        'a.end_ts-a.start_ts>3600000 AND a.start_ts<? AND a.end_ts>?')
+    args=(lo-3600000,hi,lo,lo,lo-3600000,lo)
+    if uniform and not fields:
+        # Collapse only samples wholly inside an hour. Keep crossing rows
+        # separate so hour_slices can distribute their original milliseconds.
+        skip='WHERE id NOT IN (SELECT value FROM json_each(?))' if changed else ''
+        if changed:
+            args+=(json.dumps(list(changed)),)
+        grouped=f'''SELECT min(start_ts),max(end_ts),sum(active_ms) FROM ({query}) {skip}
+            GROUP BY (start_ts-?)/3600000,
+            CASE WHEN start_ts<? OR end_ts>start_ts+3600000-(start_ts-?)%3600000
+                 THEN id END'''
+        for a,b,ms in db.execute(grouped,args+(lo,lo,lo)):
+            yield a,b,ms,None
+        rows=()
+    else:
+        rows=db.execute(query,args)
+    if not fields:
+        for i,a,b,ms in rows:
+            if i not in changed:
+                yield a,b,ms,None
+        rows=()
+    mapped={}
+    for row in rows:
+        if row[0] in changed:
+            continue
+        cat=None
+        if fields:
+            app,domain=row[4] or '',row[5] or ''
+            pair=(app,domain)
+            if pair not in mapped:
+                if restricted and (app.lower() in ex['apps'] or
+                        any(ledger.hostmatch(domain.lower(),x) for x in ex['domains']) or
+                        ledger.level(cfg['privacy'],app,domain)==4):
+                    mapped[pair]=None
+                else:
+                    mapped[pair]=ledger.classify(dict(app=app,domain=domain),cfg,index)[0] if classified else True
+            cat=mapped[pair]
+            if cat is None:
+                continue
+            if classified:
+                cat=row[6] or cat
+        yield row[1],row[2],row[3],cat
+    if changed:
+        # A revision may move an activity into the range from outside it.
+        for r in ledger.sources(db,lo,hi,ids=changed):
+            yield r['start'],r['end'],r['active_ms'],r['category']
+
+
+def _aggregate(db,labels,metric,trend,pending):
     from bisect import bisect_right
     from activity_data import next_hour_ms
-    if not labels or not os.path.exists(path):
-        return []
     minutes=offset()
     starts=[]
     buckets=[]
-    days={key:[0]*24 for key in labels}
+    days={k:Counter() if trend else [0]*24 for k in labels}
     occupied=set()
     for key in labels:
         left,end=day_bounds_ms(key,minutes)
-        while left<end:
+        if trend:
             starts.append(left)
-            buckets.append((key,datetime.fromtimestamp(left/1000).hour))
-            left=next_hour_ms(left)
+            buckets.append((key,None))
+        elif end-left==86400000 and minutes%60==0:
+            starts.extend(range(left,end,3600000))
+            buckets.extend((key,(minutes//60+h)%24) for h in range(24))
+        else:
+            while left<end:
+                starts.append(left)
+                buckets.append((key,datetime.fromtimestamp(left/1000).hour))
+                left=next_hour_ms(left)
     lo,hi=starts[0],end
     starts.append(hi)
-
-    def add(a,b,ms,selected):
-        if ms<=0 or a>=hi or max(b,a+1)<=lo:
-            return
-        slot=bisect_right(starts,max(a,lo))-1
+    uniform=not trend and all(b-a==3600000 for a,b in zip(starts,starts[1:]))
+    for a,b,ms,cat in _stat_rows(db,lo,hi,pending,trend or bool(metric),uniform):
+        slot=bisect_right(starts,a)-1
         if a>=lo and b<=starts[slot+1]:
             key,hour=buckets[slot]
-            occupied.add(key)
-            if selected:
-                days[key][hour]+=ms
-            return
-        # Preserve cumulative rounding for partial hours and cross-day rows.
+            if trend:
+                days[key][cat]+=ms
+            else:
+                occupied.add(key)
+                if not metric or cat==metric:
+                    days[key][hour]+=ms
+            continue
+        # Preserve cumulative integer rounding, local day offsets and DST.
         for t,_,amount in hour_slices(a,b,ms,lo,hi,minutes=minutes):
             key,hour=buckets[bisect_right(starts,t)-1]
-            occupied.add(key)
-            if selected:
-                days[key][hour]+=amount
-
-    with snapshot(path) as db:
-        cfg=ledger.config(db)
-        ex=exclude._get_sets()
-        # Unfiltered totals need only numeric timestamps. Use the ledger whenever
-        # a policy can hide records, or the selection depends on classification.
-        if metric or ex['apps'] or ex['domains'] or 4 in cfg['privacy'].values():
-            for row in ledger.sources(db,lo,hi):
-                add(row['start'],row['end'],row['active_ms'],not metric or row['category']==metric)
-        else:
-            changed=set()
-            if 'schema' in cfg:
-                changed.update(i for i, in db.execute('SELECT DISTINCT source FROM tt_history'))
-            pending=write_buffer.position(db)
-            if pending:
-                changed.add(pending[0])
-            sql="""SELECT id,start_ts,end_ts,active_ms FROM activity
-                   WHERE start_ts<? AND (start_ts>=? OR end_ts>?) AND active_ms>0"""
-            for i,a,b,ms in db.execute(sql,(hi,lo,lo)):
-                if i not in changed:
-                    add(a,b,ms,True)
-            if changed:
-                for row in ledger.sources(db,lo,hi,ids=list(changed)):
-                    add(row['start'],row['end'],row['active_ms'],True)
-    return [[key,days[key]] for key in labels if key in occupied]
+            if trend:
+                days[key][cat]+=amount
+            else:
+                occupied.add(key)
+                if not metric or cat==metric:
+                    days[key][hour]+=amount
+    return days if trend else [[key,days[key]] for key in labels if key in occupied]
 
 
 class Day:
@@ -227,6 +316,16 @@ _version=None
 _tail=None
 hits=0
 LIMIT=370
+PAGE_LIMIT=24000
+
+
+def trim_days():
+    # Days vary widely in size. Bound retained window titles as well as dates.
+    # The caller holds _lock and already owns references for this response.
+    pages=sum(len(d.pages) for d in _cache.values())
+    while len(_cache)>LIMIT or (len(_cache)>2 and pages>PAGE_LIMIT):
+        _,old=_cache.popitem(last=False)
+        pages-=len(old.pages)
 
 
 def build(db,lo,hi,days,skip=None,only=None):
@@ -290,8 +389,7 @@ def daily(path,labels,cache=True):
                     result={d:_cache[d] for d in labels}
                     for d in labels:
                         _cache.move_to_end(d)
-                    while len(_cache)>LIMIT:
-                        _cache.popitem(last=False)
+                    trim_days()
                     # The last source is read once at its current absolute position.
                     # Published cache entries never include it, even after a flush.
                     if tail is not None:
@@ -341,6 +439,10 @@ def _segments(db,path,a,b):
     rows.sort(key=lambda x:x[:3])
     if key is not None and len(rows)<=30000:
         with _window_lock:
+            # A new live sample supersedes the old projection of this same range.
+            for old in tuple(_windows):
+                if old[-2:]==(a,b):
+                    _windows.pop(old)
             _windows[version]=rows
             while len(_windows)>3:
                 _windows.popitem(last=False)

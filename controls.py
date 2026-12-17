@@ -171,7 +171,10 @@ def call(owner,cmd,p):
         import review
         return review.query(dashboard.DB_PATH,p)
     if cmd=='live':
-        return live()
+        state=live()
+        if p.get('compact'):
+            return {k:state[k] for k in ('health','active','paused','locked','excluded','basis') if k in state}
+        return state
     if cmd=='cancel':
         cancel.set()
         return True
@@ -190,6 +193,30 @@ def call(owner,cmd,p):
             else:
                 owner.set_widget_visible(True)
         return result
+    if cmd in ('export_package','open_package'):
+        import transfer
+        saving=cmd=='export_package'
+        options=dict(file_types=('TimeTrace (*.zip)',))
+        if saving:
+            options['save_filename']=datetime.now().strftime('TimeTrace-%Y%m%d-%H%M%S.zip')
+        kind=owner.webview.FileDialog
+        selected=owner.window.create_file_dialog(kind.SAVE if saving else kind.OPEN,**options)
+        if not selected:
+            return None
+        chosen=Path(selected[0] if isinstance(selected,(tuple,list)) else selected)
+        if saving:
+            return transfer.export_package(root,chosen)
+        try:
+            folder=transfer.unpack_package(root,chosen)
+            return dict(snapshots.preview(root,folder),folder=str(folder))
+        except Exception as exc:
+            raise ValueError('无法读取迁移包，请检查完整性、版本和磁盘空间') from exc
+    if cmd=='preview_merge':
+        import transfer
+        folder=Path(p['folder'])
+        if folder.parent!=root/'迁移导入' or folder.name!=ledger.digest(snapshots.verify(folder)):
+            raise ValueError('迁移副本已变化，请重新导入')
+        return transfer.merge(root,folder)
     if cmd in ('directory','restore','import'):
         selected=owner.window.create_file_dialog(owner.webview.FileDialog.FOLDER)
         if not selected:
@@ -240,18 +267,46 @@ def call(owner,cmd,p):
             if p.get('save') and p.get('history'):
                 snapshots.run_backup(db,root)
             return ledger.rules(db,p)
+        if cmd=='backups':
+            return snapshots.history(root,cfg)
+        if cmd=='preview_backup':
+            if not any(r['folder']==p['folder'] for r in snapshots.history(root,cfg)['rows']):
+                raise ValueError('备份已变化')
+            return dict(snapshots.preview(root,p['folder']),folder=p['folder'])
         if cmd=='backup':
-            return snapshots.run_backup(db,root)
+            try:
+                return snapshots.run_backup(db,root)
+            except Exception:
+                with db:
+                    ledger.put(db,'backup_error','备份失败，请检查目录、权限、空间和数据完整性')
+                raise
         if cmd=='retention':
             return snapshots.retention(cfg['directory']) if cfg.get('directory') else []
         if cmd=='pending':
             if snapshots.preview(root,p['folder'])['token']!=p['token']:
                 raise ValueError('备份已变化')
-            (root/'pending-restore.json').write_text(json.dumps(p),'utf8')
-            return True
+            restart=p.get('restart') and getattr(owner,'restart_after_restore',None)
+            if restart and cfg.get('timer'):
+                raise ValueError('请先结束番茄钟，再恢复备份')
+            request=root/'pending-restore.json'
+            with snapshots.lock:
+                if request.exists():
+                    raise ValueError('已安排下次启动恢复')
+                temp=request.with_suffix('.tmp')
+                temp.write_text(json.dumps(p),'utf8')
+                temp.replace(request)
+            if restart:
+                owner.restart_after_restore()
+            return bool(restart)
         with db:
             if cmd=='directory':
+                if Path(folder).resolve()==root.resolve() or (Path(folder)/'manifest.json').exists():
+                    raise ValueError('请选择独立的备份目录')
+                ledger.put(db,'schedule',snapshots.preferences(root,cfg)['schedule'])
                 ledger.put(db,'directory',folder)
+                ledger.put(db,'last_daily',{})
+                ledger.put(db,'last',{})
+                ledger.put(db,'backup_error','')
                 return folder
             if cmd=='schedule':
                 if p['time']:

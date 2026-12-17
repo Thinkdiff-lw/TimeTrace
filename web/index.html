@@ -407,7 +407,15 @@
       <div class="sec-label"><span class="en">General</span><span class="zh" style="margin-left:auto;">常规</span></div>
       <div class="set-row"><label class="set-name" for="tt-language" translate="no">语言 / Language</label><select id="tt-language" translate="no"><option value="zh-CN">简体中文</option><option value="en">English</option></select></div>
       <div class="set-row desktop-only" hidden><label class="set-name" for="set-autostart">开机启动</label><input id="set-autostart" type="checkbox"><span class="set-tip">登录电脑后在托盘中启动，不弹出窗口</span></div>
-      <div class="set-row desktop-only" hidden><span class="set-name">当前版本</span><span id="release-version"></span></div>
+      <div class="set-row desktop-only" hidden><span class="set-name">当前版本</span><span id="release-version"></span>
+        <button id="update-check">检查更新</button>
+        <label class="set-tip"><input type="checkbox" id="update-auto"> 每天自动检查 GitHub 更新</label>
+      </div>
+      <div class="set-row" id="update-panel" hidden translate="no" style="flex-wrap:wrap">
+        <strong id="update-status" role="status"></strong>
+        <div id="update-notes" style="flex-basis:100%;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto"></div>
+        <button id="update-install" hidden></button><button id="update-skip" hidden></button>
+      </div>
       <div class="set-row desktop-only" hidden><span class="set-name">关闭窗口</span><span class="set-tip">隐藏到托盘并继续记录；停止使用时，在托盘菜单中选择“退出”</span></div>
       <div class="set-row">
         <label class="set-name" for="set-idle">挂机阈值</label>
@@ -438,6 +446,11 @@
 
     <div class="sec">
       <div class="sec-label"><span class="en">Daily goals</span><span class="zh" style="margin-left:auto;">每日目标</span></div>
+      <div class="set-row">
+        <label for="goal-skin" class="set-name">目标提醒皮肤</label>
+        <select id="goal-skin"><option value="ring">环形卡片</option><option value="pill">顶部胶囊</option><option value="toast">进度条卡片</option></select>
+        <button id="goal-preview" type="button">预览提醒</button>
+      </div>
       <div class="goals" id="goals"></div>
     </div>
 
@@ -611,6 +624,14 @@ function renderSettings(d) {
   if (document.activeElement !== sedMin) sedMin.value = s.sedentary_minutes ?? 60;
   if (document.activeElement !== sedNag) sedNag.value = s.sedentary_nag_minutes ?? 10;
   if (document.activeElement !== sedBrk) sedBrk.value = s.sedentary_break_minutes ?? 5;
+  const goalSkin=document.getElementById('goal-skin')
+  if(document.activeElement!==goalSkin)goalSkin.value=s.goal_skin||'ring'
+  goalSkin.onchange=()=>setSetting('goal_skin',goalSkin.value)
+  document.getElementById('goal-preview').onclick=async()=>{
+    try{
+      if(!await window.pywebview.api.preview_goal(goalSkin.value))toast(window.ttLanguage==='en'?'Close the active reminder first':'请先关闭当前提醒')
+    }catch(e){toast(e.message,true)}
+  }
   const skin=document.getElementById('sed-skin')
   if(document.activeElement!==skin)skin.value=s.sedentary_skin||'pill'
   skin.onchange=()=>setSetting('sedentary_skin',skin.value)
@@ -707,7 +728,7 @@ function renderCategory(d) {
       `<span class="gctl"><input class="gmin" type="number" min="0" step="5" value="${Math.round(limMin)}" data-change="goal" data-name="${esc(cat)}">分/天</span>` +
       `<button class="gdel" title="删除目标" data-action="remove-goal" data-name="${esc(cat)}">×</button></div>`;
   }).join('');
-  document.getElementById('goals').innerHTML = goalRows +
+  if(!document.activeElement?.matches('#goals input, #goals select'))document.getElementById('goals').innerHTML = goalRows +
     '<div class="goal-add">' +
       '<select id="goal-cat">' + CAT_NAMES.map(n => `<option>${esc(n)}</option>`).join('') + '</select>' +
       '<input id="goal-min" type="number" min="0" step="5" placeholder="分钟">' +
@@ -974,7 +995,7 @@ const viewInfo = {
   work:window.ttLanguage==='en'?['Pomodoro','FOCUS','']:['番茄钟','FOCUS',''],
   calendar:['时间轴','活动回顾','看一天的主要活动，切换日或周可精确编辑。'],
   review:['统计','分布与变化','按所选统计日查看。'],
-  reports:['报告','本地复盘','预览、复制或保存为 Markdown。'],
+  reports:['报告','周期复盘',''],
   today: ['今日', 'YOUR DAY, IN FOCUS', '把注意力，留给重要的事。'],
   records: ['记录', 'EVERY MOMENT COUNTS', '按日期回看应用、网站和窗口的使用片段。'],
   settings: ['设置', 'MAKE IT YOURS', '记录、提醒与隐私，由你决定。'],
@@ -1004,11 +1025,12 @@ function showView(view) {
   document.getElementById('export').hidden = v === 'settings' || v === 'work';
   history.replaceState(null, '', '#' + v);
   window.scrollTo(0, 0);
-  if(v==='settings'||v==='work')document.querySelector('.page-scroll').scrollTop=0;
+  // The records table has its own scrolling area. Restore it only for the same date.
   if (v === 'records') {
     const saved=savedRecords?.date===dateInput.value?savedRecords:null;
     savedRecords=null;
     if(saved)recordsPage=saved.page;
+    else document.querySelector('.page-scroll').scrollTop=0;
     const pending=loadRecords(), expected=recordsRevision;
     if(saved)pending.then(()=>{
       if(expected===recordsRevision)document.querySelector('.page-scroll').scrollTop=saved.top;

@@ -141,3 +141,4 @@ async function snapshot(source,caption){
  canvas.getContext('2d').drawImage(img,0,0)
  return canvas.toDataURL('image/png').split(',')[1]
 }
+

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.IO;
+using System.Diagnostics;
 using System.Reflection;
 using System.Security.Cryptography;
 using System.Threading;
@@ -33,7 +34,7 @@ class Setup {
             return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
     }
 
-    internal static void Install(string folder,string mutexName) {
+    internal static string Install(string folder,string mutexName) {
         bool created;
         using(var guard=new Mutex(false,mutexName,out created)) {
             if(!created) throw new IOException(L("请先右键托盘图标退出 TimeTrace，等待几秒再安装。","Exit TimeTrace from the system tray and wait a few seconds before installing."));
@@ -45,18 +46,59 @@ class Setup {
             using(var output=new FileStream(stage,FileMode.CreateNew,FileAccess.Write))
                 stream.CopyTo(output);
             if(Hash(stage)!=Build.Hash) throw new IOException(L("安装文件校验失败，原程序未更改。","Verification failed. The original program is unchanged."));
+            string previous=null;
             if(File.Exists(target)) {
                 string backup=Path.Combine(folder,"backups","upgrade-"+id);
                 Directory.CreateDirectory(backup);
-                File.Replace(stage,target,Path.Combine(backup,Name));
+                previous=Path.Combine(backup,Name);
+                for(int attempt=0;;attempt++) {
+                    try { File.Replace(stage,target,previous); break; }
+                    catch(IOException) {
+                        if(attempt>=40 || !File.Exists(stage) || File.Exists(previous)) throw;
+                        Thread.Sleep(250);
+                    }
+                }
             } else File.Move(stage,target);
+            return previous;
+        }
+    }
+
+    static void Update(int pid) {
+        string target;
+        using(var app=Process.GetProcessById(pid)) {
+            target=app.MainModule.FileName;
+            if(Path.GetFileName(target)!=Name || FileVersionInfo.GetVersionInfo(target).ProductName!="TimeTrace")
+                throw new IOException("Unexpected application");
+            File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"ready"),"ok");
+            if(!app.WaitForExit(45000)) throw new IOException("TimeTrace is still running.");
+        }
+        string folder=Path.GetDirectoryName(target);
+        string previous=null;
+        var start=new ProcessStartInfo(target){WorkingDirectory=folder,UseShellExecute=false};
+        try {
+            previous=Install(folder,@"Local\TimeTrace-application");
+            start.EnvironmentVariables["TIMETRACE_UPGRADING"]="1";
+            using(var next=Process.Start(start)) {
+                if(next.WaitForExit(8000) && next.ExitCode!=0)
+                    throw new IOException("TimeTrace failed to start.");
+            }
+        } catch {
+            if(previous!=null && File.Exists(previous))
+                File.Replace(previous,target,previous+".failed");
+            start.EnvironmentVariables.Remove("TIMETRACE_UPGRADING");
+            if(File.Exists(target)) Process.Start(start);
+            throw;
         }
     }
 
     [STAThread]
-    static void Main() {
+    static void Main(string[] args) {
         Application.EnableVisualStyles();
         try {
+            if(args.Length==2 && args[0]=="--update") {
+                Update(int.Parse(args[1]));
+                return;
+            }
             string folder=DefaultFolder();
             using(var picker=new FolderBrowserDialog()) {
                 picker.Description=L("选择 TimeTrace 程序目录。升级时请选择原 EXE 所在目录，保留旁边的 data 文件夹。","Choose the TimeTrace program folder. To upgrade, select the folder containing the existing EXE and keep its data folder in place.");

@@ -238,6 +238,11 @@ def set_paused(paused):
         tray_icon.update_menu()
 
 
+def on_break_now(icon, item):
+    if desktop and not stop_event.is_set():
+        threading.Thread(target=desktop.reminder.start_break, daemon=True).start()
+
+
 def on_sedentary(icon, item):
     """从托盘即时开关久坐提醒，复用设置页的持久化配置。"""
     settings.set_value(
@@ -344,6 +349,7 @@ def build_menu():
         pystray.MenuItem(localization.label("卡片主题"), _widget_theme_menu()),
         pystray.MenuItem(localization.label("卡片模式"),pystray.Menu(*[_widget_mode(x) for x in ('大号','中号','小号','自定义','原版','极简','学习','综合','透明文字')])),
         pystray.MenuItem(_pause_text, on_pause),
+        pystray.MenuItem("Start break" if localization.english() else "立即休息", on_break_now),
         pystray.MenuItem(localization.label("久坐提醒"), on_sedentary, checked=_sedentary_checked),
         pystray.MenuItem(localization.label("开机自启"), on_autostart, checked=lambda i: is_autostart()),
         pystray.Menu.SEPARATOR,
@@ -384,16 +390,27 @@ def check_goals(icon):
     if not limits:
         return
     today = __import__("activity_data").day_label()
+    _alerted.difference_update([key for key in _alerted if key[0]!=today])
+    if all((today,cat) in _alerted for cat in limits):
+        return
     secs = _category_seconds(today)
     for cat, limit_min in limits.items():
         used = secs.get(cat, 0)
         key = (today, cat)
         if used >= limit_min * 60 and key not in _alerted:
-            _alerted.add(key)
+            popup = getattr(desktop, 'goal_popup', None)
+            if popup:
+                try:
+                    # Busy windows defer other categories to the next check.
+                    if popup.show(cat, used, limit_min):
+                        _alerted.add(key)
+                    return
+                except Exception:
+                    logging.getLogger("timetrace").exception("Goal reminder unavailable")
             try:
-                icon.notify(
-                    f"今日「{cat}」已用 {fmt_hms(used)}，超过设定上限 {int(limit_min)} 分钟。",
-                    "TimeTrace 目标提醒")
+                icon.notify(f"今日「{cat}」已用 {fmt_hms(used)}，已达设定上限 {limit_min:g} 分钟。",
+                            "TimeTrace 目标提醒")
+                _alerted.add(key)
             except Exception:
                 pass
 
@@ -559,7 +576,7 @@ def _sedentary_loop(icon):
             else:
                 next_alert_s = None
                 if reminder:
-                    reminder.due(now, True, False)
+                    reminder.due(now, rested or not sit_s, False, enabled=False)
 
             # 持久化：按天历史 + 实时快照
             entry = dict(longest_s=longest_s, breaks=breaks, alerts=alerts)
@@ -679,6 +696,12 @@ def main():
                 desktop = DesktopWindow(dashboard.url(), stop_event, set_paused,
                                         is_autostart, set_autostart,
                                         hidden=background_start)
+                desktop.update_exit = lambda: on_quit(icon, None)
+                if getattr(sys, "frozen", False):
+                    def restart_after_restore():
+                        desktop.restore_requested = True
+                        threading.Timer(.4, desktop.update_exit).start()
+                    desktop.restart_after_restore = restart_after_restore
                 if widget_key:
                     try:
                         controls.bind_widget(widget_key,desktop)
@@ -692,7 +715,7 @@ def main():
                 def recorder():
                     supervise(lambda: tracker.run(stop_event, pause_event, status, False),
                               stop_event, status, notify)
-                for target, args in [(recorder, ()), (work.worker,(dashboard.DB_PATH,stop_event,status,lambda msg:round_notice(icon,msg))), (snapshots.scheduled,(dashboard.DB_PATH,stop_event)), (_title_updater, (icon,)),
+                for target, args in [(recorder, ()), (work.worker,(dashboard.DB_PATH,stop_event,status,lambda msg:round_notice(icon,msg))), (snapshots.scheduled,(dashboard.DB_PATH,stop_event,notify)), (_title_updater, (icon,)),
                                      (_goal_checker, (icon,)), (_auto_export_loop, ()),
                                      (_sedentary_loop, (icon,)), (_run_tray, (icon, desktop))]:
                     worker = threading.Thread(target=target, args=args, daemon=True)
@@ -721,6 +744,8 @@ def main():
             _open_url(dashboard.url())
     except Exception as error:
         logger.exception("Application startup failed")
+        if os.environ.get("TIMETRACE_UPGRADING") == "1":
+            raise SystemExit(1)
         import ctypes
         if isinstance(error, snapshots.UpgradeBackupError):
             message = str(error) + " 详情见 data/timetrace.log。"
@@ -732,6 +757,13 @@ def main():
                        "详情见 data/timetrace.log。")
         ctypes.windll.user32.MessageBoxW(None,
             message, APP_NAME, 0x10)
+
+
+    if getattr(desktop, "restore_requested", False):
+        env = os.environ.copy()
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+        env.pop("TIMETRACE_UPGRADING", None)
+        subprocess.Popen([sys.executable], env=env)
 
 
 if __name__ == "__main__":

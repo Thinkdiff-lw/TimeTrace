@@ -92,7 +92,10 @@ window.stageRecords=run(async revision=>{
   try {result=await api('search',p)}catch(e){if(revision!==recordsRevision)return; $('record-count').textContent=e.message;return}
   if(revision!==recordsRevision)return;
   recordsPage=result.page;
-  $('record-count').textContent=result.total+' 条 · '+result.days+' 天 · '+duration(result.ms);
+  const summary=window.ttLanguage==='en'
+    ? result.total+(result.total===1?' entry':' entries')+' · '+result.days+(result.days===1?' day':' days')
+    : result.total+' 条 · '+result.days+' 天';
+  $('record-count').textContent=summary+' · '+duration(result.ms);
   $('records-page').textContent=result.page+' / '+result.pages;
   $('records-prev').disabled=result.page<=1;$('records-next').disabled=result.page>=result.pages;
   const body=$('bypage');
@@ -274,7 +277,19 @@ function settingsUI(){
     field('tt-key','例如 Ctrl+Alt+P')+button('tt-bind','保存快捷键')+' 清空后保存可解绑。')+
     section('分级隐私与网址脱敏','<p>标准模式把 https://user@example.org/page?q=1#top 记录为 https://example.org/page，标题可能含搜索词。多条规则取最严格级别。</p><div id="tt-policies"></div><select id="tt-scope"><option value="*">全局</option><option value="app:">应用</option><option value="domain:">域名</option></select>'+field('tt-target','应用名或域名')+'<select id="tt-level">'+options(levels)+'</select>'+button('tt-private','预览并保存'))+
     section('分类规则','<p>人工指定优先。记住的标题仅匹配相同来源，已有域名映射优先于应用。</p><p>本地识别只读取可见标题。再次添加会补齐预设词。用顿号分隔关键词，多个类别同时命中时沿用基础分类。可编辑或停用草稿，点「测试并预览」确认生效。</p>'+button('tt-content','添加本地识别规则')+'<div id="tt-rule-list"></div><select id="tt-kind">'+Object.entries(kinds).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select>'+field('tt-pattern','匹配内容')+field('tt-host','限定域名，路径必填')+'<select id="tt-cat"></select>'+button('tt-add','添加到草稿')+'<p>样例测试</p>'+field('tt-ra','应用')+field('tt-rd','域名')+field('tt-rt','标题')+field('tt-ru','网址')+button('tt-test','测试并预览'))+
-    section('备份与恢复','<p>备份包含私密原始数据和设置，请保存在可信目录。建议保留最近 7 个日份、4 个周份及月归档，不自动删除。</p><div id="tt-path"></div>'+button('tt-dir','选择目录')+button('tt-backup','立即备份')+field('tt-time','每日时间','time')+button('tt-schedule','保存定时（清空关闭）')+button('tt-restore','选择备份并校验')+'<p id="tt-last"></p>')+
+    section('备份与恢复',`
+      <div class="backup-box">
+        <div class="backup-line"><strong id="tt-last" role="status"></strong><button id="tt-backup">立即备份</button></div>
+        <div class="backup-line"><label><input type="checkbox" id="tt-daily"> 每日自动备份</label>
+          <input id="tt-time" type="time" aria-label="每日时间"><button id="tt-schedule">保存计划</button>
+        </div>
+        <small>保留最近 7 个备份日，手动备份单独保存。错过时间会在下次运行时补备。</small>
+        <div class="backup-line"><span id="tt-path" translate="no"></span><button id="tt-dir">选择目录</button></div>
+        <small>备份包含未加密的私密记录和设置，请只使用可信目录。</small>
+        <div class="backup-line"><strong>备份历史</strong><button id="tt-refresh">刷新</button></div>
+        <div id="tt-history"></div>
+        <button id="tt-restore">选择备份并校验</button>
+      </div>`)+
     section('记录健康检查与浏览器诊断',field('tt-day','诊断日期','date')+'<select id="tt-browser"><option value="">所有浏览器</option>'+options(['chrome.exe','msedge.exe','brave.exe','firefox.exe','opera.exe'])+'</select>'+button('tt-check','开始检查')+button('tt-stop','取消扫描')+button('tt-export','导出匿名摘要')+'<div id="tt-report"></div>');
   $('view-settings').querySelector('.sec').insertAdjacentHTML('afterend','<div class="tt-panel" id="tt-settings">'+html+'</div>');
   $('tt-day').value=dateInput.value;
@@ -312,24 +327,65 @@ function settingsUI(){
   });
   on('tt-add',()=>{cfg.rules.push({kind:$('tt-kind').value,pattern:$('tt-pattern').value,host:$('tt-host').value,category:$('tt-cat').value});drawRules()});
   on('tt-test',saveRules);
-  $('tt-path').textContent=cfg.directory||'未指定备份目录';
-  $('tt-time').value=cfg.schedule||'';
-  const last=r=>{if(r)$('tt-last').textContent='校验通过 · '+r.date+' · '+r.counts[0]+' 条 · '+r.path};
-  last(cfg.last);
-  on('tt-dir',async()=>{const path=await api('directory');if(path)$('tt-path').textContent=path});
-  on('tt-backup',async()=>last(await api('backup')));
-  $('tt-backup').insertAdjacentHTML('afterend',button('tt-retention','查看保留建议'));
-  on('tt-retention',async()=>{
-    const names=await api('retention');
-    await dialog('建议手动核对的旧副本','<p>不会自动删除任何文件。</p><pre>'+esc(names.join('\n')||'暂无建议')+'</pre>');
-  });
-  on('tt-schedule',async()=>{await api('schedule',{time:$('tt-time').value});toast('已保存备份计划')});
-  on('tt-restore',async()=>{
-    const r=await api('restore');if(!r)return;
-    if(await dialog('备份已通过校验','<p>当前 '+r.current[0]+' 条 / '+seconds(r.current[1])+'，恢复至 '+esc(r.date)+' · '+r.target[0]+' 条 / '+seconds(r.target[1])+'</p><p>配置差异 '+esc(r.changed.join('、')||'无')+'</p><p>下次启动将先备份现状，再替换数据。请从托盘退出后重新启动源码版。</p>','确认下次启动恢复')){
-      await api('pending',r);toast('已安排下次启动恢复');
+  const tr=(zh,en)=>window.ttLanguage==='en'?en:zh
+  const label={merge:tr('合并前','Pre-merge'),export:tr('迁移导出','Export'),daily:tr('自动','Daily'),manual:tr('手动','Manual'),upgrade:tr('升级前','Pre-upgrade'),safety:tr('恢复前','Pre-restore')}
+  async function restoreBackup(r){
+    if(!r)return
+    const message=tr('当前记录','Current records')+' '+r.current[0].toLocaleString()+' → '+r.target[0].toLocaleString()
+    const html='<p>'+esc(r.date.replace('T',' '))+' · '+message+'</p><p>'+tr('累计时长','Total time')+' '+fmt(r.current[1]/1000)+' → '+fmt(r.target[1]/1000)+'</p><p>'+tr('将先备份现有数据，再用所选副本替换记录和设置。备份日期之后的记录将从当前列表移除。','Current data will be backed up before records and settings are replaced. Newer records will leave the current list.')+'</p>'
+    if(await dialog('备份已通过校验',html,tr('备份并重启恢复','Back up, restart and restore'))){
+      const restarting=await api('pending',{folder:r.folder,token:r.token,restart:true})
+      toast(restarting?tr('正在重启恢复…','Restarting to restore…'):'已安排下次启动恢复')
     }
-  });
+  }
+  let revision=0
+  async function refreshBackups(reset=false){
+    const id=++revision
+    const state=await api('backups')
+    if(id!==revision)return
+    $('tt-path').textContent=state.directory
+    if(reset){
+      $('tt-daily').checked=!!state.schedule
+      $('tt-time').value=state.schedule||'20:00'
+      $('tt-time').disabled=!state.schedule
+    }
+    const last=$('tt-last')
+    last.style.color=state.error?'#c34b25':''
+    last.textContent=state.error?tr(state.error,'Backup failed. Check the folder, permissions and free space.'):
+      state.last.date?tr('校验通过 · ','Verified · ')+state.last.date.replace('T',' '):tr('尚未完成备份','No completed backup yet')
+    const list=$('tt-history')
+    list.replaceChildren()
+    if(!state.rows.length)list.textContent=tr('点击「立即备份」创建第一份副本。','Click Back up now to create a copy.')
+    for(const r of state.rows){
+      const row=document.createElement('div')
+      row.className='backup-line'
+      const detail=r.invalid?tr('副本不完整','Incomplete copy'):r.date.replace('T',' ')+' · '+r.count.toLocaleString()+tr(' 条',' records')+' · '+(r.size<1048576?Math.ceil(r.size/1024)+' KB':(r.size/1048576).toFixed(1)+' MB')
+      row.innerHTML='<span>'+esc(label[r.kind])+'</span><span>'+esc(detail)+'</span><button>'+tr('恢复','Restore')+'</button>'
+      row.title=r.folder
+      const btn=row.querySelector('button')
+      btn.disabled=!!r.invalid
+      btn.onclick=run(async()=>{btn.disabled=true;try{await restoreBackup(await api('preview_backup',{folder:r.folder}))}finally{btn.disabled=false}})
+      list.append(row)
+    }
+  }
+  const panel=$('tt-backup').closest('details')
+  panel.addEventListener('toggle',run(async()=>{if(panel.open)await refreshBackups(true)}))
+  on('tt-refresh',()=>refreshBackups())
+  on('tt-dir',async()=>{if(await api('directory'))await refreshBackups(true)})
+  on('tt-backup',async()=>{
+    $('tt-backup').disabled=true
+    $('tt-last').textContent=tr('正在备份并校验…','Backing up and verifying…')
+    try{await api('backup')}finally{$('tt-backup').disabled=false;await refreshBackups()}
+  })
+  $('tt-daily').onchange=()=>{$('tt-time').disabled=!$('tt-daily').checked}
+  on('tt-schedule',async()=>{
+    const time=$('tt-daily').checked?$('tt-time').value:''
+    if($('tt-daily').checked&&!time)throw Error(tr('请选择时间','Choose a time'))
+    await api('schedule',{time})
+    toast('已保存备份计划')
+    await refreshBackups(true)
+  })
+  on('tt-restore',async()=>restoreBackup(await api('restore')))
   let report;
   on('tt-stop',()=>api('cancel'));
   on('tt-check',async()=>{
@@ -350,12 +406,21 @@ function settingsUI(){
     await navigator.clipboard.writeText(json(report));toast('已复制匿名诊断摘要');
   });
 }
+let livePending=false
 async function refreshLive(){
-  const s=await api('live');
+  if(livePending)return
+  livePending=true
+  let s
+  const compact=!$('today-tools').open
+  try{s=await api('live',{compact})}finally{livePending=false}
   updateLive(s.health?s:null);
+  if($('tt-basis').dataset.liveBasis!==(s.basis||'')){
+    $('tt-basis').dataset.liveBasis=s.basis||''
+    $('tt-basis').textContent=s.basis||''
+  }
+  if(compact||!$('today-tools').open)return
   const text=s.error||((s.paused?'手动暂停':s.state||'暂无采样')+' · '+(s.sample?clock(s.sample):'—')+' '+(s.app||'')+' '+(s.title||'')+' '+seconds(s.active_ms||0));
   $('tt-live').textContent=text;
-  $('tt-basis').textContent=s.basis||'';
 }
 function groupSettings(){
   const root=$('view-settings')
@@ -467,6 +532,7 @@ async function start(){
   }});
   groupSettings();
   $('today-tools').insertAdjacentHTML('beforeend','<div id="tt-live" aria-label="当前采集详情"></div>');
+  $('today-tools').addEventListener('toggle',()=>{if($('today-tools').open)run(refreshLive)();else $('tt-live').textContent=''})
   $('live-label').onclick=()=>{showView('settings');$('today-tools').open=true;$('today-tools').scrollIntoView({block:'center'})};
   if(cfg.notice)toast(cfg.notice);
   visibleInterval(()=>{if(!document.hidden&&!window.hostHidden&&['today','settings'].includes(currentView))refreshLive().catch(()=>{$('tt-live').textContent='数据过期'})},1000);

@@ -20,26 +20,51 @@ img{display:none}.center img{display:block;height:152px;object-fit:contain}
 .timer h1{font-size:16px;margin:0;color:#148060}.timer .actions,.timer p,.timer #stretch{display:none}
 #time{font-size:21px;font-weight:600;font-variant-numeric:tabular-nums;margin-left:auto}
 [hidden]{display:none!important}#choices{gap:5px}#choices button{padding:10px}
+#back{display:none;background:transparent;color:#136b52;padding:5px 0}
+.picking #back{display:block}
+.picking header,.picking #message,.pill.picking #stretch{display:none}
+.picking h1{font-size:17px;margin:0}
+.picking #choices{margin:0}
+.picking #choices button{padding:9px 7px;font-size:13px}
+.picking #choices button:last-child{background:#13875e;color:white}
+.pill.picking{justify-content:space-between;gap:6px}
+.pill.picking #choices{flex:1}
+.center.picking #back{align-self:flex-start}
+.timer{margin:2px;height:calc(100vh - 4px);border:0;box-shadow:inset 0 0 0 1px rgba(35,85,72,.12);padding-left:15px;gap:5px}
+.timer h1{white-space:nowrap}
+#timer-grip{display:none}
+.timer #timer-grip{display:block;position:absolute;inset:0 43px 0 0;cursor:grab}
+.timer #timer-grip:active{cursor:grabbing}
 </style></head><body>
 <main id="box">
-<header><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" fill="none"><circle cx="12" cy="12" r="10"/><path d="M12 5v7l5 2"/></svg>TimeTrace</header>
+<button id="back" data-do="back"></button><header><svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5" fill="none"><circle cx="12" cy="12" r="10"/><path d="M12 5v7l5 2"/></svg>TimeTrace</header>
 <img src="/stretch.png" alt="">
 <svg id="stretch" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="23" cy="10" r="3.6"/><path d="M10 32l4-16Q16 5 26 3M22 16l-5 5 6 11M14 16l8 1 6-6"/></svg>
 <div><h1 id="title"></h1><p id="message"></p></div>
 <div class="actions" id="buttons"><button id="start" data-do="start"></button><button id="later" data-do="later"></button></div>
 <div class="actions" id="choices" hidden></div><span id="time"></span>
+<div id="timer-grip" class="pywebview-drag-region"></div>
 <button id="close" data-do="close">×</button>
 </main>
 <script>
 const $=id=>document.getElementById(id)
 let tick,revision
+window.sleepPopup=id=>{if(id===revision)clearInterval(tick)}
 function choose(action){
- if(action==='later'){$('buttons').hidden=true;$('choices').hidden=false;return}
+ if(action==='later'||action==='back'){
+   const picking=action==='later'
+   $('box').classList.toggle('picking',picking)
+   $('buttons').hidden=picking
+   $('choices').hidden=!picking
+   $('title').textContent=picking?$('title').dataset.question:$('title').dataset.original
+   $(picking?'back':'later').focus()
+   return
+ }
  clearInterval(tick)
  window.pywebview.api.choose(revision,action)
 }
 $('box').onclick=e=>{if(e.target.dataset.do)choose(e.target.dataset.do)}
-document.onkeydown=e=>{if(e.key==='Escape')choose('close')}
+document.onkeydown=e=>{if(e.key==='Escape')choose($('choices').hidden?'close':'back')}
 function render(d){
  clearInterval(tick)
  revision=d.revision
@@ -47,19 +72,23 @@ function render(d){
  const timer=d.skin==='timer'
  $('box').className=d.skin
  $('title').textContent=(d.preview?t('预览 · ','Preview · '):'')+(timer?t('休息中','Break'):t('该休息了','Time for a break'))
+ $('title').dataset.original=$('title').textContent
+ $('title').dataset.question=t('多久后提醒你？','Remind me in')
+ $('back').textContent=t('← 返回','← Back')
  $('message').textContent=t('已连续使用 '+d.minutes+' 分钟，休息 '+d.duration/60+' 分钟吧',d.minutes+' min active · Take '+d.duration/60+' min off')
  $('start').textContent=t('立即休息','Start break')
  $('later').textContent=t('稍后提醒 ⌄','Later ⌄')
  $('close').ariaLabel=t('关闭','Close')
  $('buttons').hidden=timer
  $('choices').hidden=true
- $('choices').innerHTML=[5,10,15].map(n=>'<button data-do="'+n+'">'+n+t('分钟',' min')+'</button>').join('')
+ $('choices').innerHTML=[5,10,15].map(n=>'<button data-do="'+n+'">'+n+t('分钟',' min')+'</button>').join('')+'<button data-do="start">'+$('start').textContent+'</button>'
  $('time').hidden=!timer
  if(timer){
    const end=Date.now()+d.duration*1000
    function update(){
      const n=Math.max(0,Math.ceil((end-Date.now())/1000))
-     $('time').textContent=[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':')
+     const display=[Math.floor(n/60),n%60].map(x=>String(x).padStart(2,'0')).join(':')
+     if($('time').textContent!==display)$('time').textContent=display
      if(!n)choose('finish')
    }
    update()

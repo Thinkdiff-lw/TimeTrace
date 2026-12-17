@@ -205,8 +205,10 @@ def _run(stop_event=None, pause_event=None, status=None, verbose=True):
                 policy_version = version
             policy = cfg['privacy']
             sound = cfg['audio'] if settings.get("audio_active", True) else 'input'
-            playing = audio_ok and not locked and sound!='input' and audio.is_audio_playing()
             idle=winapi.get_idle_seconds()
+            # Input alone determines activity until the idle threshold is reached.
+            playing = (idle>=threshold and audio_ok and not locked and
+                       sound!='input' and audio.is_audio_playing())
             active,basis = decide(idle,threshold,sound,playing,locked)
             reason = fixed = ""
             mode = 0

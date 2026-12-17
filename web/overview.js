@@ -13,9 +13,12 @@ document.querySelectorAll('.side-nav button').forEach(b=>{
 })
 document.getElementById('time-detail').onclick=()=>showView('calendar')
 document.getElementById('hour-detail').onclick=()=>showView('review')
-document.getElementById('goal-edit').onclick=()=>{
+document.getElementById('goal-edit').onclick=()=>window.editDailyGoal(null)
+window.editDailyGoal=category=>{
  showView('settings')
  document.getElementById('goals').closest('details')?.setAttribute('open','');document.getElementById('goals').scrollIntoView({block:'center'})
+ const field=[...document.querySelectorAll('#goals .gmin')].find(el=>el.dataset.name===category)
+ if(field){field.focus();field.select()}
 }
 function renderHomeCards(d){
  const get=id=>document.getElementById(id)

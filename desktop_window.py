@@ -112,6 +112,15 @@ class DesktopAPI:
         self._set_paused(paused)
         return {"ok": True, "paused": paused}
 
+    def software_update(self, action, value=None):
+        self._check_origin()
+        from updater import updater
+        result = updater.run(action, value, self._owner)
+        if 'auto' in result:
+            # The daily update check currently runs on a JavaScript timer.
+            self._owner.window._tt_keep_awake = result['auto']
+        return result
+
     def desktop_settings(self):
         self._check_origin()
         from release_version import VERSION
@@ -148,6 +157,10 @@ class DesktopAPI:
         directory = selected[0] if isinstance(selected, (tuple, list)) else selected
         settings.set_value("auto_export_dir", directory)
         return {"ok": True, "path": directory}
+
+    def preview_goal(self, skin):
+        self._check_origin()
+        return self._owner.goal_popup.show('娱乐', 72*60, 60, skin, preview=True)
 
     def preview_break(self, skin):
         self._check_origin()
@@ -354,7 +367,8 @@ class DesktopWindow:
         import webview
         self.webview = webview
         self.url = url
-        from break_reminder import Reminder
+        from break_reminder import Reminder, GoalReminder
+        self.goal_popup = GoalReminder(self)
         self.reminder = Reminder(self)
         self.stop_event = stop_event
         self.quitting = False
@@ -393,21 +407,32 @@ class DesktopWindow:
         self._pomo_revision=0
         self._pomo_move=None
         self.card_size=(380,258)
-        widget_x, widget_y = self._widget_position()
         self.widget_bridge = WidgetAPI(self)
-        self.widget = webview.create_window(
-            "TimeTrace 桌面卡片", url + "/widget.html", js_api=self.widget_bridge,
+        self.widget = None
+        self._widget_create_lock = threading.Lock()
+        self.listener = None
+        if self._widget_visible:
+            self._create_widget(initial=True)
+
+    def _create_widget(self, initial=False):
+        widget_x, widget_y = self._widget_position()
+        self.widget = self.webview.create_window(
+            "TimeTrace 桌面卡片", self.url + "/widget.html", js_api=self.widget_bridge,
             width=380, height=258, min_size=(186, 60), x=widget_x, y=widget_y,
             resizable=False, frameless=True, easy_drag=False, shadow=False,
             on_top=self._widget_on_top,
-            hidden=not self._widget_visible, background_color="#111418",
+            hidden=not initial, background_color="#111418",
             transparent=True, text_select=False)
-        self.widget.events.before_show += self._prepare_widget_form
+        if initial:
+            self.widget.events.before_show += self._prepare_widget_form
+        else:
+            # Dynamic create_window returns after before_show on WinForms.
+            from System import Action
+            self.widget.native.Invoke(Action(self._prepare_widget_form))
         self.widget.events.shown += self._widget_shown
         self.widget.events.loaded += self._widget_loaded
         self.widget.events.closing += self._widget_closing
         self.widget.events.moved += self._widget_moved
-        self.listener = None
 
     def _prepare_widget_form(self):
         # ShowInTaskbar recreates the HWND during WebView2 initialization.
@@ -634,6 +659,11 @@ class DesktopWindow:
         if not isinstance(enabled, bool):
             raise ValueError("无效的鼠标穿透状态")
         with self._widget_style_lock:
+            if self.widget is None:
+                if not settings.set_value("widget_click_through", enabled):
+                    raise OSError("无法保存鼠标穿透设置")
+                self._widget_click_through = enabled
+                return
             previous = self._widget_click_through
             self._apply_widget_click_through(enabled)
             try:
@@ -695,6 +725,8 @@ class DesktopWindow:
             raise ValueError("无效的桌面卡片主题")
         self._widget_theme = theme
         settings.set_value("widget_theme", theme)
+        if self.widget is None:
+            return
         try:
             self._apply_widget_material()
             self._round_current_widget()
@@ -739,6 +771,8 @@ class DesktopWindow:
         enabled = bool(enabled)
         self._widget_on_top = enabled
         settings.set_value("widget_on_top", enabled)
+        if self.widget is None:
+            return
         self._apply_widget_on_top(enabled)
         self._post_script(self.widget, "updatePin(" + json.dumps(enabled) + ")")
         timer = threading.Timer(0.2, self._remove_widget_taskbar_button)
@@ -759,12 +793,69 @@ class DesktopWindow:
             raise ctypes.WinError(ctypes.get_last_error())
 
     @staticmethod
+    def _hide_view(window):
+        # Hide the child while its form is still visible so WebView2 receives
+        # the visibility transition before the WinForms parent is hidden.
+        try:
+            from System import Action
+            native = window.native
+            native.Invoke(Action(lambda: native.webview.Hide()))
+        except Exception:
+            logging.getLogger("timetrace").debug("Child hide unavailable", exc_info=True)
+        window.hide()
+        # Restore the child's local visibility flag while its parent is hidden.
+        # This also covers native Show() calls that bypass DesktopWindow.show.
+        try:
+            native.Invoke(Action(lambda: native.webview.Show()))
+        except Exception:
+            logging.getLogger("timetrace").debug("Child visibility reset unavailable", exc_info=True)
+
+    @staticmethod
+    def _manage_sleep(window, native, visible):
+        """Run only on the UI thread. Never block a close event on WebView2."""
+        try:
+            timer = getattr(window, '_tt_sleep_timer', None)
+            if timer is not None:
+                timer.Stop()
+                timer.Dispose()
+                window._tt_sleep_timer = None
+            core = native.webview.CoreWebView2
+            if visible:
+                native.webview.Show()
+                core.Resume()
+                return
+            from System.Windows.Forms import Timer
+            timer = Timer()
+            timer.Interval = 12000
+
+            def suspend(sender, event):
+                if window._tt_sleep_timer is not timer:
+                    return
+                window._tt_sleep_timer = None
+                timer.Stop()
+                timer.Dispose()
+                if native.IsDisposed or native.Disposing or native.Visible or getattr(window, '_tt_keep_awake', False):
+                    return
+                try:
+                    task = core.TrySuspendAsync()
+                    if task.IsFaulted:
+                        logging.getLogger('timetrace').debug('Suspension skipped: %s',task.Exception)
+                except Exception:
+                    logging.getLogger("timetrace").debug("WebView suspension unavailable", exc_info=True)
+
+            timer.Tick += suspend
+            window._tt_sleep_timer = timer
+            timer.Start()
+        except Exception:
+            logging.getLogger("timetrace").debug("WebView sleep policy unavailable", exc_info=True)
+
+    @staticmethod
     def _send_visibility(window, visible):
         DesktopWindow._post_script(window, "window.hostVisibility?.(" + json.dumps(visible) + ")", visible)
 
     @staticmethod
     def _post_script(window, script, visible=None):
-        if not window.events.loaded.is_set():
+        if window is None or not window.events.loaded.is_set():
             return
         # FormClosing is synchronous on the same WinForms thread that runs
         # WebView2 script completion callbacks. pywebview.run_js waits for
@@ -775,6 +866,8 @@ class DesktopWindow:
         def notify():
             if native.IsDisposed or native.Disposing:
                 return
+            if visible is not None:
+                DesktopWindow._manage_sleep(window, native, visible)
             try:
                 native.webview.ExecuteScriptAsync(script)
             except Exception:
@@ -800,15 +893,23 @@ class DesktopWindow:
 
     def set_widget_visible(self, visible):
         visible = bool(visible)
+        if visible and self.widget is None:
+            with self._widget_create_lock:
+                if self.quitting or self.stop_event.is_set():
+                    return
+                if self.widget is None:
+                    self._create_widget()
         self._widget_visible = visible
         settings.set_value("widget_visible", visible)
+        if self.widget is None:
+            return
         if visible:
             self.widget.show()
             timer = threading.Timer(0.2, self._remove_widget_taskbar_button)
             timer.daemon = True
             timer.start()
         else:
-            self.widget.hide()
+            self._hide_view(self.widget)
         self._send_visibility(self.widget,visible)
 
     def _minimized(self):
@@ -822,7 +923,7 @@ class DesktopWindow:
     def _closing(self):
         if self.quitting or self.stop_event.is_set():
             return True
-        self.window.hide()
+        self._hide_view(self.window)
         self._send_visibility(self.window,False)
         return False
 
@@ -953,7 +1054,7 @@ class DesktopWindow:
         set_card_transparency(self.pomodoro,True)
         self._style_pomodoro()
         lang=json.dumps(settings.get('language','zh-CN'))
-        self._post_script(self.pomodoro,'window.ttLanguage==='+lang+'?window.wakeTimer?.():location.reload()')
+        self._post_script(self.pomodoro,'window.ttLanguage==='+lang+'?window.wakeTimer?.():location.reload()',True)
 
     def _style_pomodoro(self):
         handle=self.pomodoro.native.Handle
@@ -987,8 +1088,8 @@ class DesktopWindow:
 
     def hide_pomodoro(self):
         if self.pomodoro and not self.quitting:
-            self._post_script(self.pomodoro,'window.sleepTimer?.()')
-            self.pomodoro.hide()
+            self._post_script(self.pomodoro,'window.sleepTimer?.()',False)
+            self._hide_view(self.pomodoro)
 
     def _pomodoro_closing(self):
         if self.quitting or self.stop_event.is_set():
@@ -1006,6 +1107,8 @@ class DesktopWindow:
 
     def quit(self):
         self.quitting = True
+        if getattr(self,"goal_popup",None):
+            self.goal_popup.destroy()
         if getattr(self,"reminder",None):
             self.reminder.destroy()
         if getattr(self,"pomodoro",None):
