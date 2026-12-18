@@ -1,0 +1,24 @@
+name: "功能建议 · Feature request"
+description: "希望改进现有功能或新增功能。 Suggest an improvement or a new feature."
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里的内容会公开。** 请先[搜索已有反馈](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)，用虚构数据举例。不要提交漏洞细节、密钥、原始日志、备份、浏览记录或未打码的截图。
+
+        **This form is public.** [Search existing issues](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue) first. Use fictional examples. Keep vulnerability details, secrets, raw logs, backups, browsing history and unredacted screenshots private.
+  - type: textarea
+    id: need
+    attributes:
+      label: "你想完成什么？ / What are you trying to do?"
+      description: "例如开会时需要暂时隐藏休息提醒。 / Describe a specific situation and what gets in the way."
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: "希望怎样改进？ / Suggested change"
+      description: "可以描述理想的操作步骤。 / Describe how you would like it to work."
+    validations:
+      required: false

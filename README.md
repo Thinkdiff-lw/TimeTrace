@@ -8,6 +8,8 @@
 
 [下载安装包 · Windows x64](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.0/TimeTrace-Setup-2.0.0.exe) · [浏览器扩展](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.0/TimeTrace-Reporter.zip) · [使用手册](docs/guide.md) · [版本与校验](https://github.com/Thinkdiff-lw/TimeTrace/releases)
 
+**问题与建议**  [报告故障](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=bug.yml) · [功能建议](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=feature.yml) · [使用求助](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=question.yml) · [搜索已有反馈](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)
+
 <p align="center">
   <a href="docs/images/today.png"><img src="docs/images/today.png" width="61%" alt="今日概览，屏幕使用 6 小时 26 分钟，学习目标完成 75%"></a>
   <a href="docs/images/card.png"><img src="docs/images/card.png" width="36%" alt="浅色桌面卡片，当前连坐 38 分钟，距离休息还有 22 分钟"></a>

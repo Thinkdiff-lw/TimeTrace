@@ -2,6 +2,8 @@
 
 [返回首页](../README.md) · [安装与升级](#install) · [桌面卡片](#card) · [今日](#today) · [时间轴](#timeline) · [统计](#stats) · [报告](#reports) · [记录](#records) · [设置](#settings) · [浏览器](#browser) · [常见问题](#faq)
 
+**问题与建议**  [报告故障](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=bug.yml) · [功能建议](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=feature.yml) · [使用求助](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=question.yml) · [搜索已有反馈](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)
+
 适用于 Windows 桌面版 2.0.0，包含设备迁移、备份管理及应用内更新。下文的时间、活动和界面截图均使用模拟数据。
 
 <a id="install"></a>

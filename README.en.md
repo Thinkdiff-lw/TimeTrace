@@ -6,6 +6,8 @@ TimeTrace tracks how long you spend in each foreground app. A desktop widget sho
 
 [Download for Windows x64](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.0/TimeTrace-Setup-2.0.0.exe) · [Browser extension](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.0/TimeTrace-Reporter.zip) · [Releases and checksums](https://github.com/Thinkdiff-lw/TimeTrace/releases)
 
+**Feedback**  [Report a bug](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=feature.yml) · [Ask a question](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=question.yml) · [Search issues](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)
+
 **Version 2.0.0** supports English and Simplified Chinese. Open **Settings → Language** to switch. The interface reloads and your records stay intact. [Read the English guide](docs/guide.en.md).
 
 <p align="center">

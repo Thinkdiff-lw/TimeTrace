@@ -1,0 +1,24 @@
+name: "使用求助 · Help"
+description: "不知道如何设置或理解统计数据。 Ask about settings or statistics."
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里的内容会公开。** 请先[搜索已有反馈](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)，用虚构数据举例。不要提交漏洞细节、密钥、原始日志、备份、浏览记录或未打码的截图。
+
+        **This form is public.** [Search existing issues](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue) first. Use fictional examples. Keep vulnerability details, secrets, raw logs, backups, browsing history and unredacted screenshots private.
+  - type: textarea
+    id: question
+    attributes:
+      label: "你遇到了什么疑问？ / What is your question?"
+      description: "请写明所在页面，例如统计中的近 30 天和近 90 天有什么区别。 / Name the screen and what is unclear."
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: "已经尝试过什么？ / What have you tried?"
+      description: "可以补充版本和已尝试的设置。 / Include your version and relevant settings if helpful."
+    validations:
+      required: false

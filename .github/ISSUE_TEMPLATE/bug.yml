@@ -1,0 +1,31 @@
+name: "报告故障 · Bug report"
+description: "程序异常、统计不准或界面问题。 Crashes, incorrect totals or display problems."
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **这里的内容会公开。** 请先[搜索已有反馈](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)，用虚构数据举例。不要提交漏洞细节、密钥、原始日志、备份、浏览记录或未打码的截图。
+
+        **This form is public.** [Search existing issues](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue) first. Use fictional examples. Keep vulnerability details, secrets, raw logs, backups, browsing history and unredacted screenshots private.
+  - type: input
+    id: version
+    attributes:
+      label: "版本与系统 / Version and OS"
+      description: "例如 TimeTrace 2.0.0、Windows 11。无法启动时可填安装包版本。 / If startup fails, use the installer version."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: "如何复现？ / Steps to reproduce"
+      description: "例如打开桌面卡片，关闭主窗口，等五分钟后尝试拖动卡片。 / List your actions in order. Use fictional examples."
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: "实际发生了什么？你期待什么结果？ / Actual and expected results"
+      description: "请说明出现频率。界面问题可补充缩放比例和主题。 / Include frequency and, for display issues, scaling and theme."
+    validations:
+      required: true

@@ -2,6 +2,8 @@
 
 [English home](../README.en.md) · [中文手册](guide.md) · [Download the installer](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.0/TimeTrace-Setup-2.0.0.exe)
 
+**Feedback**  [Report a bug](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=feature.yml) · [Ask a question](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=question.yml) · [Search issues](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)
+
 The light-theme screenshots show simulated activity in the Chinese interface. Choose **Settings → Language → English** to change the interface. Your original window titles stay intact.
 
 ## Install and update

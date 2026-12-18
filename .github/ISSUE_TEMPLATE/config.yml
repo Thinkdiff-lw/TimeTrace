@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 中文使用手册
+    url: https://github.com/Thinkdiff-lw/TimeTrace/blob/main/docs/guide.md
+    about: 查看安装、统计口径、备份迁移和常见问题。
+  - name: English user guide
+    url: https://github.com/Thinkdiff-lw/TimeTrace/blob/main/docs/guide.en.md
+    about: Find setup instructions, backup options and answers to common questions.
