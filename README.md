@@ -2,11 +2,11 @@
 
 **简体中文** · [English](README.en.md)
 
-当前版本 **2.0.0**。在 **设置 → 语言 / Language** 中选择 English 或简体中文。切换后界面会重新加载，已有记录保持原样。
+当前版本 **2.0.1**。在 **设置 → 语言 / Language** 中选择 English 或简体中文。切换后界面会重新加载，已有记录保持原样。
 
 **今天用了多久电脑？时间花在哪儿？连续坐了多久？** TimeTrace 自动记录前台应用的使用时长，把最常看的数字放在桌面卡片上。无需注册，记录默认保存在本机。
 
-[下载安装包 · Windows x64](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.0/TimeTrace-Setup-2.0.0.exe) · [浏览器扩展](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.0/TimeTrace-Reporter.zip) · [使用手册](docs/guide.md) · [版本与校验](https://github.com/Thinkdiff-lw/TimeTrace/releases)
+[下载安装包 · Windows x64](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.1/TimeTrace-Setup-2.0.1.exe) · [浏览器扩展](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.1/TimeTrace-Reporter.zip) · [使用手册](docs/guide.md) · [版本与校验](https://github.com/Thinkdiff-lw/TimeTrace/releases)
 
 **问题与建议**  [报告故障](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=bug.yml) · [功能建议](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=feature.yml) · [使用求助](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=question.yml) · [搜索已有反馈](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)
 
@@ -19,7 +19,7 @@
 
 ## 第一次使用
 
-1. 下载并运行 **TimeTrace-Setup-2.0.0.exe**，选择自己有写入权限的目录。需要 Windows x64、.NET Framework 4.x 和 Microsoft Edge WebView2 运行时。此版本未签名，安装前请核对发布页校验值。
+1. 下载并运行 **TimeTrace-Setup-2.0.1.exe**，选择自己有写入权限的目录。需要 Windows x64、.NET Framework 4.x 和 Microsoft Edge WebView2 运行时。此版本未签名，安装前请核对发布页校验值。
 2. 在安装目录双击 **TimeTrace-Desktop.exe**。先在设置里检查隐私选项，再使用几个应用，回到「今日」查看记录。
 3. 关掉主窗口，桌面卡片和托盘仍会工作。**双击卡片**打开主窗口，**右键卡片**换样式，**右键托盘 → 退出**才会停止程序。
 
