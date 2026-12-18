@@ -38,6 +38,40 @@ class Popup:
         user = ctypes.windll.user32
         h = wt.HWND(native.Handle.ToInt64())
         user.SetWindowLongW(h, -20, self.owner._widget_exstyle(user.GetWindowLongW(h, -20)))
+        if self.page == 'break':
+            self._watch_prompt(native, h)
+
+    def _watch_prompt(self, native, hwnd):
+        """Run on the form thread, including when this form is reused."""
+        from System.Windows.Forms import Timer
+        from desktop_window import WS_EX_TOPMOST, HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE
+        user = ctypes.WinDLL('user32')
+        user.WindowFromPoint.argtypes = [wt.POINT]
+        user.WindowFromPoint.restype = wt.HWND
+        user.GetAncestor.argtypes = [wt.HWND, wt.UINT]
+        user.GetAncestor.restype = wt.HWND
+        timer = Timer()
+        timer.Interval = 750
+
+        def check(sender, event):
+            # Never show a dismissed prompt or raise the draggable countdown.
+            if (self.owner.quitting or not self.visible or self.timer
+                    or not user.IsWindowVisible(hwnd)):
+                return
+            rect = wt.RECT()
+            if not user.GetWindowRect(hwnd, ctypes.byref(rect)):
+                return
+            point = wt.POINT((rect.left+rect.right)//2, (rect.top+rect.bottom)//2)
+            if user.GetWindowLongW(hwnd, -20) & WS_EX_TOPMOST:
+                above = user.WindowFromPoint(point)
+                if not above or user.GetAncestor(above, 2) == hwnd.value:  # GA_ROOT
+                    return
+            user.SetWindowPos(hwnd, wt.HWND(HWND_TOPMOST), 0, 0, 0, 0,
+                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+
+        timer.Tick += check
+        native.Disposed += lambda sender, event: timer.Dispose()
+        timer.Start()
 
     def _closing(self):
         if self.owner.quitting or self.owner.stop_event.is_set():
@@ -112,6 +146,11 @@ class Popup:
             card_width=width, capsule=268 if skin in ('pill','timer') else None)
         self.owner._post_script(win, 'void 0', True)
         user.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
+        if self.page == 'break' and skin != 'timer':
+            from desktop_window import HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE
+            if not user.SetWindowPos(hwnd, wt.HWND(HWND_TOPMOST), 0, 0, 0, 0,
+                                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE):
+                raise ctypes.WinError()
         self.visible = True
 
     def _hide(self):

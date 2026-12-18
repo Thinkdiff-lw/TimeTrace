@@ -258,6 +258,33 @@ def checks():
             popup=reminder.window.evaluate_js
             handle=reminder.window.native.Handle.ToInt64()
             assert ctypes.windll.user32.IsWindowVisible(handle)
+            user=ctypes.windll.user32
+            def pinned():
+                return user.GetWindowLongW(handle,-20)&desktop_window.WS_EX_TOPMOST
+            assert pinned(),skin
+            # Simulate losing the topmost band while the reminder is visible.
+            assert user.GetForegroundWindow()!=handle
+            from ctypes import wintypes as wt
+            assert user.SetWindowPos(wt.HWND(handle),wt.HWND(-2),0,0,0,0,0x13)
+            until(pinned)
+            assert user.GetForegroundWindow()!=handle
+            rect=wt.RECT()
+            assert user.GetWindowRect(handle,ctypes.byref(rect))
+            x,y=(rect.left+rect.right)//2,(rect.top+rect.bottom)//2
+            cover=user.CreateWindowExW(0x08000088,'BUTTON','Test cover',0x80000000,
+                                       x-40,y-20,80,40,0,0,0,None)
+            assert cover
+            try:
+                assert user.SetWindowPos(wt.HWND(cover),wt.HWND(-1),0,0,0,0,0x53)
+                def at_center():
+                    return user.GetAncestor(user.WindowFromPoint(wt.POINT(x,y)),2)
+                assert at_center()==cover,(at_center(),cover,handle,x,y)
+                until(lambda:at_center()==handle)
+                assert user.GetForegroundWindow()!=handle
+            finally:
+                user.DestroyWindow(cover)
+            assert user.GetForegroundWindow()!=handle
+            print('PASS topmost restored without activation',skin,flush=True)
             assert not ctypes.windll.user32.GetWindowLongW(handle,-20)&desktop_window.WS_EX_APPWINDOW
             until(lambda:popup("innerWidth")==590 if skin=='pill' else abs(popup("innerWidth")-{'toast':366,'center':400}[skin])<=1)
             assert popup("screenX>=0 && screenY>=0 && screenX+innerWidth<=screen.width+2 && screenY+innerHeight<=screen.height+2")
