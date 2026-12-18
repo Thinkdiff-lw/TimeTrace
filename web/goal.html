@@ -1,0 +1,84 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<style>
+*{box-sizing:border-box}body{margin:0;color:#20282c;font:14px "Segoe UI","Microsoft YaHei",sans-serif;overflow:hidden;user-select:none}
+main{height:100vh;display:flex;align-items:center;gap:19px;padding:19px 20px;border:1px solid #dbe3ec;border-radius:25px;background:linear-gradient(120deg,#fff,#f5f9fd)}
+#left{width:130px;height:130px;flex:none;display:grid;place-items:center;border-radius:50%;background:var(--progress)}
+#dial{width:104px;height:104px;background:white;border-radius:50%;display:grid;place-content:center;text-align:center;color:#606973}
+#value{font-size:34px;line-height:1.2;color:#20282c}
+article{min-width:0;flex:1}
+header,svg,#track,#times{display:none}
+h1,p{margin:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+h1{font-size:20px;padding-right:24px}
+p{margin:3px 0 5px;color:#606973}
+#badge{font-weight:650;color:#b66104;font-size:19px}
+footer{display:flex;gap:9px;margin-top:14px}
+button{font:inherit;border:0;background:#e9edf1;color:#35404a;cursor:pointer;border-radius:12px;padding:9px 6px;flex:1;font-weight:600}
+button:hover{filter:brightness(.94)}
+#ok{background:#13875e;color:white}
+#close{position:absolute;top:10px;right:11px;font:23px Arial;color:#77818c;background:transparent;padding:3px 8px}
+#close:hover{background:#e7edf1}
+.pill{gap:12px;border-radius:99px;padding:0 46px 0 15px}
+.pill #left{width:48px;height:48px;background:#fff0dc}
+.pill svg{display:block;width:29px;height:29px}
+.pill #dial,.pill footer,.toast footer,.toast #left,.toast p{display:none}
+.pill #close{top:50%;transform:translateY(-50%)}
+.pill h1{font-size:17px;padding:0}
+.pill p{margin:2px 0 0;font-size:13px}
+.pill article,.toast article{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:8px;align-items:center}
+.pill #badge,.toast #badge{grid-area:1/2/3/3;font-size:14px;border-radius:20px;padding:6px 11px;background:#fff0d8}
+.toast header{display:flex;align-items:center;gap:7px;font-weight:600;margin-bottom:12px;grid-column:span 2}
+.toast header img{width:19px;height:19px}
+.toast h1{font-size:17px;padding:0}
+.toast #badge{grid-row:2}
+.toast #track{display:block;grid-column:span 2;margin:13px 0 7px;height:10px;border-radius:8px;background:var(--bar)}
+.toast #times{display:flex;grid-column:span 2;justify-content:space-between;color:#606973;font-size:13px}
+</style>
+<main id="box">
+<div id="left"><div id="dial"><strong id="value"></strong><span id="unit"></span></div>
+<svg viewBox="0 0 32 32" fill="none" stroke="#ce760d" stroke-width="2.6" stroke-linecap="round"><circle cx="16" cy="16" r="13"/><path d="M16 8v9l6 3"/></svg></div>
+<article>
+<header><img src="/icon.ico" alt="">TimeTrace</header>
+<h1 id="name"></h1><p id="meta"></p><div id="badge"></div>
+<div id="track"></div><div id="times"><span id="used"></span><span id="limit"></span></div>
+<footer><button id="ok"></button><button id="edit"></button></footer>
+</article>
+<button id="close">×</button>
+</main>
+<script>
+const $=id=>document.getElementById(id)
+let revision,timeout
+function dismiss(action){
+ clearTimeout(timeout)
+ window.pywebview.api.choose(revision,action)
+}
+window.sleepPopup=id=>{if(id===revision)clearTimeout(timeout)}
+function render(d){
+ revision=d.revision
+ document.documentElement.lang=d.en?'en':'zh-CN'
+ const t=(cn,en)=>d.en?en:cn
+ const used=Math.floor(d.used/60),excess=Math.max(0,Math.floor(d.used-d.limit*60))
+ const fmt=m=>m>=60?Math.floor(m/60)+t('小时','h ')+(m%60?m%60+t('分','m'):''):m+t('分钟',' min')
+ const part=Math.min(100,d.limit*6000/d.used)+'%'
+ const stops='#21a376 '+part+',#ffb858 '+part
+ const box=$('box')
+ box.className=d.skin
+ box.style.setProperty('--progress','conic-gradient('+stops+')')
+ box.style.setProperty('--bar','linear-gradient(90deg,'+stops+')')
+ $('value').textContent=used
+ $('unit').textContent=t('分钟','min')
+ $('name').textContent=d.skin==='ring'?t('今日','Today · ')+d.category:d.category+t('已达上限',' limit reached')
+ $('name').title=$('name').textContent
+ $('limit').textContent=t('上限 ','Limit ')+fmt(d.limit)
+ $('used').textContent=t('已用 ','Used ')+fmt(used)
+ $('meta').textContent=d.skin==='ring'?t('每日上限 ','Daily limit ')+d.limit+t(' 分钟',' min'):t('今日已用 ','Used today · ')+fmt(used)
+ $('badge').textContent=excess?(excess<60?t('超出不足 1 分钟','<1 min over'):t('超出 '+Math.floor(excess/60)+' 分钟',Math.floor(excess/60)+' min over')):t('已达上限','Limit reached')
+ $('ok').textContent=t('知道了','Got it')
+ $('edit').textContent=t('调整上限','Edit limit')
+ $('close').ariaLabel=t('关闭','Close')
+ clearTimeout(timeout)
+ timeout=setTimeout(()=>dismiss('close'),20000)
+}
+$('edit').onclick=()=>dismiss('edit')
+$('close').onclick=$('ok').onclick=()=>dismiss('close')
+document.onkeydown=e=>{if(e.key==='Escape')dismiss('close')}
+</script></html>
