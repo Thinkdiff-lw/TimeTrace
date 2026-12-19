@@ -73,7 +73,7 @@ class AutostartTests(unittest.TestCase):
         key.__enter__.return_value = key
         with patch.object(app, "_autostart_cmd", return_value='"D:\\TimeTrace\\TimeTrace-Desktop.exe" --background'), \
              patch.object(app.winreg, "CreateKeyEx", return_value=key) as create, \
-             patch.object(app.winreg, "SetValueEx") as write:
+             patch.object(app.winreg, "SetValueEx") as write, patch.object(app, "_startup_intent"):
             app.set_autostart(True)
         create.assert_called_once()
         write.assert_called_once_with(key, app.APP_NAME, 0, app.winreg.REG_SZ,

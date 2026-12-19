@@ -117,7 +117,7 @@ class Segment:
             conn.execute("INSERT INTO tt_links VALUES(?,?,?)",(self.row_id,switch[1],self.session))
         if meta:
             conn.execute("INSERT INTO tt_meta VALUES(?,?,?,?)",(self.row_id,*meta))
-        conn.commit()
+        write_buffer.commit_insert(conn)
 
     def tick(self, is_active: bool, end_ts=None, elapsed_ms=None, buffered=False):
         """Account elapsed monotonic time and return the segment after any hour split."""
@@ -194,8 +194,7 @@ def _run(stop_event=None, pause_event=None, status=None, verbose=True):
             if gap:
                 write_buffer.flush(conn)
                 if event:
-                    with conn:
-                        conn.execute("UPDATE tt_events SET end=? WHERE rowid=?",(event_end,event[1]))
+                    write_buffer.save_event(conn,event,event_end)
                 current = None
                 event = None
             threshold = settings.get("idle_threshold", 60)
@@ -244,14 +243,15 @@ def _run(stop_event=None, pause_event=None, status=None, verbose=True):
             if event:
                 event_end=wall
                 if event[0]!=key or wall-event_saved>=5000:
-                    with conn:
-                        conn.execute("UPDATE tt_events SET end=? WHERE rowid=?",(wall,event[1]))
-                    event_saved=wall
+                    if write_buffer.save_event(conn,event,wall,defer=event[0]==key and wall-event_saved<15000):
+                        event_saved=wall
             if state_name!='计时':
                 write_buffer.flush(conn)
                 if not event or event[0]!=key:
-                    event=(key,conn.execute("INSERT INTO tt_events VALUES(?,?,?,?)",(wall,wall,*key)).lastrowid)
-                    conn.commit()
+                    with conn:
+                        rowid=conn.execute("INSERT INTO tt_events VALUES(?,?,?,?)",(wall,wall,*key)).lastrowid
+                        write_buffer.commit_insert(conn)
+                    event=(key,rowid,wall)
                     event_saved=event_end=wall
                 app=title=url=domain=''
             else:
@@ -303,8 +303,9 @@ def _run(stop_event=None, pause_event=None, status=None, verbose=True):
     finally:
         try:
             if event and event_end!=event_saved:
-                with conn:
-                    conn.execute("UPDATE tt_events SET end=? WHERE rowid=?",(event_end,event[1]))
+                saved = write_buffer.save_event(conn,event,event_end,defer=not stop_event.is_set())
+                if not saved and status is not None:
+                    status["write_error"] = "状态记录等待重试"
         finally:
             write_buffer.detach(conn)
 

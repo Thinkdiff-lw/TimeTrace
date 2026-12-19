@@ -153,6 +153,36 @@ def is_autostart() -> bool:
         return False
 
 
+def _startup_intent():
+    return Path(paths.data_dir()) / "startup-intent.txt"
+
+
+def startup_warning():
+    intent = _startup_intent()
+    try:
+        enabled = is_autostart()
+        status["startup_enabled"] = enabled
+        if not intent.exists() and enabled:
+            intent.write_text("on", encoding="ascii")
+        if not enabled:
+            if intent.exists() and intent.read_text("ascii").strip() == "on":
+                return ("Startup entry missing or changed. Enable it again in Settings."
+                        if localization.english() else "开机启动项丢失或路径已变，请在设置中重新勾选开机启动。")
+            return ""
+        approved = r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run"
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, approved) as key:
+                value, _ = winreg.QueryValueEx(key, APP_NAME)
+            if isinstance(value, bytes) and value[:1] in (b"\x03", b"\x07"):
+                return ("Enable TimeTrace in Windows Startup Apps." if localization.english()
+                        else "Windows 已禁用 TimeTrace，请在系统设置的启动应用中启用。")
+        except FileNotFoundError:
+            pass
+        return ""
+    except (OSError, UnicodeError):
+        return "Could not check startup settings." if localization.english() else "无法检查开机启动设置，请检查权限。"
+
+
 def set_autostart(enable: bool):
     with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0,
                             winreg.KEY_SET_VALUE | winreg.KEY_QUERY_VALUE) as k:
@@ -163,6 +193,8 @@ def set_autostart(enable: bool):
                 winreg.DeleteValue(k, APP_NAME)
             except FileNotFoundError:
                 pass
+    _startup_intent().write_text("on" if enable else "off", encoding="ascii")
+    status["startup_warning"] = startup_warning()
 
 
 # ---------- 托盘菜单回调 ----------
@@ -713,9 +745,13 @@ def main():
                     except Exception:
                         logger.exception("Unable to show notification")
                 def recorder():
-                    supervise(lambda: tracker.run(stop_event, pause_event, status, False),
-                              stop_event, status, notify)
-                for target, args in [(recorder, ()), (work.worker,(dashboard.DB_PATH,stop_event,status,lambda msg:round_notice(icon,msg))), (snapshots.scheduled,(dashboard.DB_PATH,stop_event,notify)), (_title_updater, (icon,)),
+                    def record():
+                        tracker.run(stop_event, pause_event, status, False)
+                    recorder_session(root / "recorder-session.txt",
+                                     lambda: supervise(record, stop_event, status, notify),
+                                     stop_event, status)
+                from runtime import monitor, recorder_session
+                for target, args in [(recorder, ()), (monitor,(stop_event,status,notify,startup_warning)), (work.worker,(dashboard.DB_PATH,stop_event,status,lambda msg:round_notice(icon,msg))), (snapshots.scheduled,(dashboard.DB_PATH,stop_event,notify)), (_title_updater, (icon,)),
                                      (_goal_checker, (icon,)), (_auto_export_loop, ()),
                                      (_sedentary_loop, (icon,)), (_run_tray, (icon, desktop))]:
                     worker = threading.Thread(target=target, args=args, daemon=True)
