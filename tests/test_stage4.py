@@ -191,6 +191,21 @@ class Project(unittest.TestCase):
         self.cmd('timer',action='结束')
         self.assertEqual(self.cmd('pulse',stats=True)['focus'],dict(ms=9*M,count=1))
 
+    def test_hourly_focus_clips_pauses_and_breaks(self):
+        self.now = self.start + 55*M
+        self.cmd('timer', action='开始', minutes=25)
+        self.now += 8*M
+        self.cmd('timer', action='暂停')
+        self.now += 5*M
+        self.cmd('timer', action='继续')
+        self.now += 2*M
+        self.cmd('timer', action='结束')
+        self.cmd('timer', action='休息', minutes=5)
+        self.now += M
+        focus = self.cmd('pulse', stats=True, hourly=True)['focus']
+        self.assertEqual(focus['hourly'][:2], [5*M, 5*M])
+        self.assertEqual(sum(focus['hourly']), focus['ms'])
+
     def test_pomodoro_midnight(self):
         self.now=self.start-3*M
         with patch.object(ledger,'now',side_effect=lambda:self.now):

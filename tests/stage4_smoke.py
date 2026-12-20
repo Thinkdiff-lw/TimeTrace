@@ -78,7 +78,9 @@ def checks():
         click('[data-view=calendar]')
         wait("!document.getElementById('rv-story').hidden && document.getElementById('rv-grid').hidden")
         click('[data-view=settings]')
+        click('.pref-nav [aria-controls=card-controls]')
         wait("document.querySelector('#card-controls')?.offsetWidth")
+        click('.pref-nav button:first-child')
         from unittest.mock import patch
         with patch('updater.latest',return_value=dict(version='9.0.0',digest='demo',size=1048576,notes='<b>demo</b>')):
             click('#update-check')
@@ -97,8 +99,12 @@ def checks():
         for n in (15,45,60,25):
             click(f'[data-do=preset][data-ref="{n}"]')
             assert js("document.querySelector('#work-min').value")==str(n)
+        wait("document.querySelector('#wk-clock').textContent==='25:00' && document.querySelectorAll('#focus-bars>div').length===24")
+        click('.pomo-actions [popovertarget]')
+        wait("document.querySelector('#pomo-options:popover-open')")
         click('#pomo-card')
         wait("document.querySelector('#pomo-card').checked")
+        click('[popovertargetaction=hide]')
         click('[data-ref=开始]')
         wait("document.querySelector('#pomo-show')",15)
         assert owner.pomodoro.events.loaded.wait(10)
@@ -174,6 +180,10 @@ def checks():
         click('[data-ref=结束]')
         wait("document.getElementById('work-min')")
         until(lambda:not owner.pomodoro.native.Visible)
+        click('[data-do=mode][data-ref="2"]')
+        wait("document.querySelector('#wk-clock').textContent==='15:00'")
+        click('[data-do=mode][data-ref="1"]')
+        wait("document.querySelector('#wk-clock').textContent==='05:00'")
         click('[data-ref=休息]')
         until(lambda:owner.pomodoro.native.Visible and pop("data?.kind==='休息'"))
         pop("el('edit').click();el('minutes').value=3;el('save').click()")
@@ -248,14 +258,22 @@ def checks():
         wait("currentView==='settings' && document.activeElement.dataset.name==='娱乐'")
         assert goals.load_goals()['娱乐']==60
         reminder=owner.reminder
+        click('.pref-nav [aria-controls=break-settings]')
         for skin in ('pill','toast','center'):
-            enter('#sed-skin',skin)
-            js("document.querySelector('#sed-skin').dispatchEvent(new Event('change'))")
+            click(f'[data-skin={skin}]')
+            wait(f"document.querySelector('[data-skin={skin}]').getAttribute('aria-pressed')==='true'")
             until(lambda:settings.get('sedentary_skin')==skin)
             click('#sed-preview')
             until(lambda:reminder.visible)
             import ctypes
             popup=reminder.window.evaluate_js
+            frame = f"document.querySelector('iframe[data-skin={skin}]').contentDocument"
+            wait(f"{frame}.getElementById('box').className==='{skin}'")
+            for field in ('title', 'message', 'start', 'later'):
+                text = popup(f"document.getElementById('{field}').textContent")
+                assert js(f"{frame}.getElementById('{field}').textContent") == text
+            if skin == 'center':
+                wait(f"{frame}.querySelector('img').naturalWidth > 0")
             handle=reminder.window.native.Handle.ToInt64()
             assert ctypes.windll.user32.IsWindowVisible(handle)
             user=ctypes.windll.user32
@@ -347,6 +365,7 @@ def checks():
         assert not reminder.due(time.monotonic()+10,False,True)
         reminder.due(time.monotonic(),True,False)
         assert not reminder.visible and not reminder.until
+        click('.pref-nav [aria-controls=card-controls]')
         click('#customize-card')
         wait("document.querySelector('#ce-preview')?.shadowRoot?.querySelector('.chart')")
         click('#ce-full')

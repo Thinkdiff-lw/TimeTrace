@@ -8,6 +8,77 @@ from contextlib import closing
 _lock = threading.RLock()
 _pending = {}
 _status = {}
+_events = {}
+
+
+def busy(exc):
+    code = getattr(exc, "sqlite_errorcode", 0) & 255
+    return code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED) or (
+        not code and any(k in str(exc).lower() for k in ('busy', 'locked')))
+
+
+def commit_insert(db):
+    """A busy COMMIT leaves the transaction open. Never replay its INSERTs."""
+    try:
+        db.commit()
+        return
+    except sqlite3.OperationalError as exc:
+        if not busy(exc) or not db.in_transaction:
+            db.rollback()
+            raise
+    timeout = db.execute("PRAGMA busy_timeout").fetchone()[0]
+    db.execute("PRAGMA busy_timeout=200")
+    try:
+        for attempt in range(8):
+            try:
+                db.commit()
+                return
+            except sqlite3.OperationalError as exc:
+                if not busy(exc) or not db.in_transaction or attempt == 7:
+                    raise
+                time.sleep(.05)
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.execute(f"PRAGMA busy_timeout={timeout}")
+
+
+def save_event(db, event=None, end=None, *, defer=False):
+    """Only the recorder writes events. Coalesce endpoints until the writer is free."""
+    path = path_of(db)
+    if event:
+        key, rowid, start = event
+        _events[path] = (end, rowid, start, *key)
+    if path not in _events:
+        return True
+    if defer:
+        timeout = db.execute("PRAGMA busy_timeout").fetchone()[0]
+        db.execute("PRAGMA busy_timeout=150")
+    try:
+        return _commit_event(db, path, defer)
+    finally:
+        if defer:
+            db.execute(f"PRAGMA busy_timeout={timeout}")
+
+
+def _commit_event(db, path, defer):
+    deadline = time.monotonic() + 4
+    while True:
+        try:
+            with db:
+                db.execute("UPDATE tt_events SET end=max(end,?) WHERE rowid=? AND start=? AND state=? AND browser=?",
+                           _events[path])
+            _events.pop(path)
+            return True
+        except sqlite3.OperationalError as exc:
+            if not busy(exc):
+                raise
+            if defer:
+                return False
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(.1)
 
 
 def path_of(db):
@@ -37,6 +108,7 @@ def flush(db, retry=True):
             return
         source, start, end, active, _ = item
         status = _status.get(path)
+        deadline = time.monotonic() + 4
         while True:
             try:
                 with db:
@@ -50,7 +122,7 @@ def flush(db, retry=True):
             except sqlite3.OperationalError as exc:
                 if status is not None:
                     status.update(write_error='写入失败，等待重试',health='error',error='写入失败，等待重试')
-                if not retry or not any(k in str(exc).lower() for k in ('busy','locked')):
+                if not retry or not busy(exc) or time.monotonic() >= deadline:
                     raise
                 time.sleep(.1)
 
@@ -69,11 +141,14 @@ def attach(db,status):
     path=path_of(db)
     _status[path]=status
     flush(db)
+    save_event(db)
+    if status is not None:
+        status["write_error"] = ""
 
 
 def detach(db):
     try:
-        flush(db)
+        flush(db, retry=False)
     finally:
         _status.pop(path_of(db),None)
         db.close()

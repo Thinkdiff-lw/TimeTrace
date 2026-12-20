@@ -30,8 +30,9 @@ img{display:none}.center img{display:block;height:152px;object-fit:contain}
 .pill.picking{justify-content:space-between;gap:6px}
 .pill.picking #choices{flex:1}
 .center.picking #back{align-self:flex-start}
-.timer{margin:2px;height:calc(100vh - 4px);border:0;box-shadow:inset 0 0 0 1px rgba(35,85,72,.12);padding-left:15px;gap:5px}
+.timer{position:absolute;inset:2px;height:auto;border:1px solid #cbdcda;background:#f5faf9;padding:0 44px 0 15px;gap:6px}
 .timer h1{white-space:nowrap}
+.timer #close{display:grid;place-items:center;width:30px;height:30px;padding:0;line-height:1}
 #timer-grip{display:none}
 .timer #timer-grip{display:block;position:absolute;inset:0 43px 0 0;cursor:grab}
 .timer #timer-grip:active{cursor:grabbing}
@@ -48,9 +49,15 @@ img{display:none}.center img{display:block;height:152px;object-fit:contain}
 </main>
 <script>
 const $=id=>document.getElementById(id)
+const thumbnail=new URLSearchParams(location.search).has('thumbnail')
+if(thumbnail){
+ document.body.inert=true
+ $('box').hidden=true
+}
 let tick,revision
 window.sleepPopup=id=>{if(id===revision)clearInterval(tick)}
 function choose(action){
+ if(thumbnail)return
  if(action==='later'||action==='back'){
    const picking=action==='later'
    $('box').classList.toggle('picking',picking)
@@ -71,6 +78,7 @@ function render(d){
  const t=(zh,en)=>d.en?en:zh
  const timer=d.skin==='timer'
  $('box').className=d.skin
+ $('box').hidden=false
  $('title').textContent=(d.preview?t('预览 · ','Preview · '):'')+(timer?t('休息中','Break'):t('该休息了','Time for a break'))
  $('title').dataset.original=$('title').textContent
  $('title').dataset.question=t('多久后提醒你？','Remind me in')

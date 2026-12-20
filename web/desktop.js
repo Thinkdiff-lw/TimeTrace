@@ -39,6 +39,14 @@ function toast(message, error = false) {
 }
 
 function updateLive(state) {
+  const startup = document.getElementById('set-autostart');
+  const tip = startup?.closest('.set-row')?.querySelector('.set-tip');
+  if (tip && state && 'startup_warning' in state) {
+    tip.dataset.normal ||= tip.textContent;
+    const text = state.startup_warning || tip.dataset.normal;
+    if (tip.textContent !== text) tip.textContent = text;
+    if (!startup.disabled && typeof state.startup_enabled === 'boolean') startup.checked = state.startup_enabled;
+  }
   const label = document.getElementById('live-label');
   const dot = document.getElementById('live-dot');
   const button = document.getElementById('pause-recording');

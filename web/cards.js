@@ -32,7 +32,7 @@ article.clear{background:transparent!important;text-shadow:0 1px 3px #000,0 0 2p
 .clear .track{background:#526074}
 .clear footer,.clear aside{border-color:#526074}
 .clear .icon{filter:drop-shadow(0 1px 1px #000)}
-article{width:100vw!important;height:100vh!important}
+:host(#live-card) article:not(.custom){width:100vw;height:100vh}
 .l{height:508px;display:flex;flex-direction:column}
 .l footer{margin-top:auto}
 .app span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}

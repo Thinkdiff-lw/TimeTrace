@@ -173,7 +173,7 @@ def call(owner,cmd,p):
     if cmd=='live':
         state=live()
         if p.get('compact'):
-            return {k:state[k] for k in ('health','active','paused','locked','excluded','basis') if k in state}
+            return {k:state[k] for k in ('health','active','paused','locked','excluded','basis','startup_warning','startup_enabled') if k in state}
         return state
     if cmd=='cancel':
         cancel.set()

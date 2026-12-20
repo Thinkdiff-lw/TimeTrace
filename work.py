@@ -267,13 +267,26 @@ def remaining(timer,now):
     return max(0,timer['left']-(max(0,now-timer['since']) if timer['running'] else 0))
 
 
-def pomodoro_today(db,now):
+def pomodoro_today(db,now, hourly=False):
     """Count natural completions and clip running intervals to the configured day."""
     start,end=activity.day_bounds_ms(activity.day_label(now))
     total=count=0
     prev=None
+    hour = 60 * MIN
+    if hourly:
+        buckets = [0] * ((end - start + hour - 1) // hour)
+
     def segment(t,until):
-        return max(0,min(until,end,t['since']+t['left'])-max(start,t['since']))
+        first = max(start, t['since'])
+        last = min(until, end, t['since'] + t['left'])
+        if hourly:
+            cursor = first
+            while cursor < last:
+                index = (cursor - start) // hour
+                stop = min(last, start + (index + 1) * hour)
+                buckets[index] += stop - cursor
+                cursor = stop
+        return max(0, last - first)
     # Include the last transition before midnight for an ongoing round.
     query="""SELECT body FROM tt_work WHERE kind='timer' AND seq>=COALESCE(
         (SELECT max(seq) FROM tt_work WHERE kind='timer' AND stamp<?),0) ORDER BY seq"""
@@ -287,7 +300,10 @@ def pomodoro_today(db,now):
         prev=event if event['kind']=='开始' and event['running'] else None
     if prev:
         total+=segment(prev,now)
-    return dict(count=count,ms=total)
+    result = dict(count=count, ms=total)
+    if hourly:
+        result.update(start=start, hourly=buckets)
+    return result
 
 
 def timer_action(db,cfg,op,now,p=None):
@@ -402,7 +418,7 @@ def command(db,p,now=None):
     if op=='pulse':
         result=dict(timer=cfg.get('timer'),now=now,candidate=cfg.get('candidate') if cfg.get('prompt') else None)
         if p.get('stats'):
-            result['focus']=pomodoro_today(db,now)
+            result['focus']=pomodoro_today(db,now, hourly=p.get('hourly') is True)
         return result
     if op=='dismiss':
         if cfg.get('candidate')==p['range']:

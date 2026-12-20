@@ -142,8 +142,14 @@ class Popup:
         if not user.SetWindowPos(hwnd, wt.HWND(-1), x, y, w, h, 0x10):
             raise ctypes.WinError()
         win.evaluate_js('render('+json.dumps(payload)+')')
-        self.owner._round_widget_window(wt.HWND(win.native.Handle.ToInt64()),
-            card_width=width, capsule=268 if skin in ('pill','timer') else None)
+        if skin == 'timer':
+            # The reused prompt has a hard-edged GDI region. Clear it so
+            # WebView2 can composite the timer's antialiased outline.
+            if not user.SetWindowRgn(hwnd, None, True):
+                raise ctypes.WinError()
+        else:
+            self.owner._round_widget_window(hwnd, card_width=width,
+                                            capsule=268 if skin == 'pill' else None)
         self.owner._post_script(win, 'void 0', True)
         user.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
         if self.page == 'break' and skin != 'timer':
