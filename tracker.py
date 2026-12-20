@@ -104,20 +104,21 @@ class Segment:
         self.last_mono = time.monotonic()
         self.active_ms = 0
         is_browser = 1 if app in BROWSERS else 0
-        cur = conn.execute(
-            "INSERT INTO activity (start_ts, end_ts, active_ms, app, title, url, domain, is_browser) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (self.start_ts, self.end_ts, 0, app, title, url, domain, is_browser),
-        )
-        self.row_id = cur.lastrowid
-        self.meta = meta
-        switch=conn.execute("SELECT id,task FROM tt_switch WHERE stamp<=? ORDER BY stamp DESC,id DESC LIMIT 1",(self.start_ts,)).fetchone()
-        self.session=switch[0] if switch else 0
-        if switch and switch[1]:
-            conn.execute("INSERT INTO tt_links VALUES(?,?,?)",(self.row_id,switch[1],self.session))
-        if meta:
-            conn.execute("INSERT INTO tt_meta VALUES(?,?,?,?)",(self.row_id,*meta))
-        write_buffer.commit_insert(conn)
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO activity (start_ts, end_ts, active_ms, app, title, url, domain, is_browser) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (self.start_ts, self.end_ts, 0, app, title, url, domain, is_browser),
+            )
+            self.row_id = cur.lastrowid
+            self.meta = meta
+            switch=conn.execute("SELECT id,task FROM tt_switch WHERE stamp<=? ORDER BY stamp DESC,id DESC LIMIT 1",(self.start_ts,)).fetchone()
+            self.session=switch[0] if switch else 0
+            if switch and switch[1]:
+                conn.execute("INSERT INTO tt_links VALUES(?,?,?)",(self.row_id,switch[1],self.session))
+            if meta:
+                conn.execute("INSERT INTO tt_meta VALUES(?,?,?,?)",(self.row_id,*meta))
+            write_buffer.commit_insert(conn)
 
     def tick(self, is_active: bool, end_ts=None, elapsed_ms=None, buffered=False):
         """Account elapsed monotonic time and return the segment after any hour split."""

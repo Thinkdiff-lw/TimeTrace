@@ -16,6 +16,7 @@ document.getElementById('hour-detail').onclick=()=>showView('review')
 document.getElementById('goal-edit').onclick=()=>window.editDailyGoal(null)
 window.editDailyGoal=category=>{
  showView('settings')
+ window.selectPreference?.('goals')
  document.getElementById('goals').closest('details')?.setAttribute('open','');document.getElementById('goals').scrollIntoView({block:'center'})
  const field=[...document.querySelectorAll('#goals .gmin')].find(el=>el.dataset.name===category)
  if(field){field.focus();field.select()}

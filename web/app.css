@@ -524,25 +524,131 @@ details[open] .rec-expand::after{content:'收起'}
 @media(max-width:1040px){#bypage .rec-row{grid-template-columns:16px 76px minmax(0,1fr) 78px 84px;gap:7px;padding-inline:0}.rec-badge{padding-inline:7px}.rec-duration{font-size:12px}}
 
 /* Settings */
-.pref-nav{display:flex;gap:6px;flex-wrap:wrap}
-.pref-nav button{font:inherit;font-size:14px;border:1px solid var(--line);border-radius:24px;background:var(--surface);color:var(--ink);padding:8px 15px;cursor:pointer}
-.pref-nav button:is(:hover,:focus-visible){background:var(--ink);color:var(--surface)}
-#view-settings .pref-group{scroll-margin-top:16px;min-width:0}
-.pref-group>h3{font-size:17px;margin:0 0 12px}
-.pref-group>details{border-top:1px solid var(--hair);margin:0;padding:4px 0}
-.pref-group>details[open]{padding-bottom:16px}
-.pref-group>details>summary{font-size:14px;font-weight:500}
-.pref-group>details[open]>summary{font-weight:650}
-.pref-group>.set-row{border-bottom:0;border-top:1px solid var(--hair);padding:12px 0}
-#view-settings .pref-group input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:#139c70}
-#view-settings .pref-group [hidden]{display:none!important}
-#view-settings #rv-theme{min-width:150px;margin:0}
-#view-settings #set-expdir{width:min(100%,320px)}
-@media(max-width:760px){
-  #card-controls .card-control{grid-template-columns:82px minmax(0,1fr)}
-  #card-controls .card-control button{grid-column:2}
-}
+body:is([data-view-name=settings],[data-view-name=work]) .app-main{padding-block:20px}
+body:is([data-view-name=settings],[data-view-name=work]) .masthead{padding-bottom:4px}
 
+.pref-nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}
+.pref-nav button{
+  display:flex;align-items:center;gap:8px;padding:10px 14px;white-space:nowrap;cursor:pointer;
+  font:inherit;font-size:14px;border:1px solid transparent;border-radius:var(--control-radius);
+  background:transparent;color:var(--ink)
+}
+.pref-nav svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pref-nav button:hover{background:var(--surface)}
+.pref-nav button[aria-pressed=true],#skin-options button[aria-pressed=true],.pomo .pomo-presets [aria-pressed=true]{
+  background:color-mix(in srgb,var(--accent) 10%,var(--surface));border-color:var(--accent);font-weight:600
+}
+.pref-nav button[aria-pressed=true] svg{color:var(--accent)}
+#view-settings .pref-group{min-width:0}
+#view-settings .pref-group>h3{font-size:20px;margin:0 0 16px}
+#view-settings #break-settings .set-row{
+  display:grid;grid-template-columns:1fr auto auto;gap:2px 8px;padding-block:10px
+}
+#break-settings .set-tip{grid-column:1;min-width:0}
+#view-settings #break-settings .set-row input{grid-column:2;grid-row:1/3;margin:0}
+#break-settings .set-unit{grid-column:3;grid-row:1/3}
+#view-settings #set-sed{
+  appearance:none;grid-column:2/4;width:42px;height:24px;background:var(--muted);
+  border:0;border-radius:14px;padding:3px;cursor:pointer;box-sizing:border-box
+}
+#view-settings #set-sed:checked{background:var(--action-bg)}
+#set-sed::before{content:'';display:block;width:18px;height:18px;border-radius:50%;background:white}
+#set-sed:checked::before{transform:translateX(18px)}
+.skin-picker{border-top:1px solid var(--line);padding-block:14px}
+#skin-options{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:12px}
+#skin-options>div{position:relative;min-width:0}
+#skin-options button{
+  width:100%;margin:0;padding:164px 8px 12px;background:var(--soft-fill);font-size:13px
+}
+#skin-options button:hover{border-color:var(--accent)}
+.skin-sample{
+  position:absolute;inset:10px 10px auto;height:144px;overflow:hidden;pointer-events:none
+}
+.skin-sample iframe{
+  position:absolute;top:50%;left:50%;max-width:none;border:0;pointer-events:none;
+  transform:translate(-50%,-50%) scale(0)
+}
+#sed-preview{margin:0;padding:9px 24px;background:var(--action-bg);color:white;border:0;font-weight:600}
+#sed-preview:hover{filter:brightness(1.1)}
+@media(max-width:1000px){
+  .pref-nav button{padding:8px 10px;gap:5px}
+}
+@media(max-width:620px){
+  #skin-options{grid-template-columns:1fr}
+}
+/* Keep frequent controls on the page and collapse the longer forms. */
+#view-settings .pref-group>details{
+  margin:8px 0 0;padding:0 14px;border:1px solid var(--line);
+  border-radius:var(--control-radius);background:var(--soft-fill);
+}
+#view-settings .pref-group>details>summary{
+  display:flex;align-items:center;gap:12px;min-height:46px;padding:8px 0;
+  list-style:none;font-weight:600;
+}
+.pref-group>details>summary::after{
+  content:'';width:6px;height:6px;margin-inline-start:auto;flex:none;
+  border:solid var(--muted);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);
+}
+.pref-group>details[open]>summary::after{transform:rotate(45deg)}
+#view-settings .pref-group>details[open]{padding-bottom:12px}
+#view-settings .pref-group>details[open]>summary{border-bottom:1px solid var(--line);margin-bottom:10px}
+.pref-current{margin-inline-start:auto;color:var(--muted);font-size:13px;font-weight:400;white-space:nowrap}
+.pref-group>details>summary:has(.pref-current)::after{margin-inline-start:0}
+.pref-group>.set-row,.pref-action{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 16px;
+  border:0;border-top:1px solid var(--hair);padding:12px 0;min-height:52px;
+}
+.pref-group>.set-row>.set-name{min-width:0;font-weight:600}
+.pref-group>.set-row>.set-tip{grid-column:1;min-width:0}
+.pref-group>.set-row>:is(input,select,.pref-row-actions){grid-column:2;grid-row:1 / span 2;margin:0}
+.pref-row-actions{display:flex;align-items:center;gap:10px;color:var(--muted)}
+.pref-action button{margin:0}
+.pref-action-label{display:grid}
+#tt-last{font-size:12px;font-weight:400;color:var(--muted)}
+#view-settings :is(#tt-backup,#wk-mode){background:var(--action-bg);color:white}
+#view-settings :is(#tt-backup,#wk-mode):enabled:hover{filter:brightness(1.1)}
+#view-settings .pref-group input[type=checkbox]{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+#view-settings :is(#set-autostart,#update-auto,#card-置顶){
+  appearance:none;width:42px;height:24px;padding:3px;border:0;border-radius:14px;
+  background:var(--muted);cursor:pointer;
+}
+#view-settings :is(#set-autostart,#update-auto,#card-置顶):checked{background:var(--action-bg)}
+#view-settings :is(#set-autostart,#update-auto,#card-置顶)::before{
+  content:'';display:block;width:18px;height:18px;border-radius:50%;background:white;
+}
+#view-settings :is(#set-autostart,#update-auto,#card-置顶):checked::before{transform:translateX(18px)}
+#view-settings .pref-group [hidden]{display:none!important}
+#view-settings #rv-theme{min-width:136px;margin:0}
+#view-settings #set-expdir{width:min(100%,320px)}
+#customize-card{font-size:14px;margin:0}
+.pref-card-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+.pref-card-fields{min-width:0}
+#card-controls .card-control{
+  grid-template-columns:minmax(80px,1fr) minmax(0,1.3fr);gap:8px 12px;
+  padding:8px 0;margin:0;border-bottom:1px solid var(--hair)
+}
+#card-controls .card-control button{grid-column:2}
+.pref-card-preview{
+  min-width:0;padding:14px;background:var(--soft-fill);border:1px solid var(--line);
+  border-radius:16px;
+}
+.pref-card-preview h4{margin:0 0 8px;font-size:14px}
+.pref-card-scene{
+  display:grid;place-items:center;position:relative;overflow:hidden;height:clamp(220px,47vh,395px);
+  background:radial-gradient(ellipse at 22% 20%,color-mix(in srgb,var(--accent) 16%,var(--fill)),var(--fill) 76%);
+  border-radius:12px;
+}
+.pref-card-sample{position:absolute;filter:drop-shadow(0 4px 12px #0002)}
+.pref-card-caption{font-size:13px;color:var(--muted);margin:8px 0 0}
+.pref-group #cat-colors{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px}
+.pref-group #cat-colors .color-row{justify-content:space-between;background:var(--surface);border:1px solid var(--line)}
+@media(max-width:760px){
+  .pref-card-layout{grid-template-columns:1fr}
+}
+@media(max-width:460px){
+  .pref-row-actions{flex-wrap:wrap;justify-content:flex-end}
+  #view-settings #rv-theme{min-width:0}
+}
 .local-words{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;margin:10px 0}
 .local-words label{font-weight:600}
 #tt-rule-list .local-words textarea{width:100%;box-sizing:border-box;resize:vertical;line-height:1.6;margin:0}
@@ -552,7 +658,6 @@ html:lang(en) details[open] .rec-expand::after{content:'Collapse'}
 html:lang(en) .stack:empty::after{content:'No records'}
 html:lang(en) .side-nav button{font-size:14px}
 html:lang(en) .set-name{min-width:132px}
-html:lang(en) #card-controls .card-control{grid-template-columns:126px minmax(110px,220px) auto}
 html:lang(en) .pref-group .set-row{flex-wrap:wrap}
 html:lang(en) .pref-group .set-tip{min-width:160px;flex:1}
 
@@ -565,21 +670,65 @@ html:lang(en) .pref-group .set-tip{min-width:160px;flex:1}
 .heat-metrics>div>small:last-child{display:block;margin-top:4px}
 
 
-.pomo{max-width:480px;margin:20px auto;text-align:center}
-.pomo>div{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:12px 0}
-.pomo label input{margin:0 12px;text-align:center}
-.pomo button{padding:10px 18px}
-.pomo [data-ref="开始"],.pomo [data-ref="继续"]{background:var(--action-bg);color:white}
-.pomo p{font-size:13px;line-height:1.7}
-
-.pomo .pomo-style{flex-wrap:wrap;gap:12px}.pomo-style label{display:flex;align-items:center;gap:6px}.pomo .pomo-style input{margin:0;accent-color:#08785d}
-
-#pomo-today{font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
-.pomo .pomo-presets{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;border:0}
-.pomo .pomo-presets button{margin:0;border-radius:22px;padding:9px 2px}
-.pomo .pomo-presets [aria-pressed=true]{color:var(--surface);background:var(--ink)}
-.pomo-card{display:flex;align-items:center;margin:14px 0}
-.pomo .pomo-card input{margin:0 8px 0 0;accent-color:#08785d}
+/* Pomodoro */
+#view-work #wk-body:has(.pomo){background:transparent;border:0!important;padding:0!important;box-shadow:none}
+.pomo{
+  max-width:760px;margin:auto;display:grid;justify-items:center;gap:clamp(10px,1.7vh,20px);
+  font-variant-numeric:tabular-nums
+}
+.pomo button{margin:0;padding:8px 14px;background:var(--surface);font-weight:500}
+.pomo button:hover{border-color:var(--accent)}
+.pomo-modes,.pomo-actions,.pomo-presets{display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.pomo-modes{padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:14px;gap:0}
+.pomo-modes button{border:none;padding:7px clamp(10px,3vw,40px);background:transparent}
+.pomo-modes button[aria-pressed=true],.pomo-actions button:first-of-type,.pomo-actions [data-ref="休息"]{
+  color:white;background:var(--action-bg);font-weight:600;border-color:transparent
+}
+.pomo-status{font-size:17px;padding:6px}
+.pomo-dial{
+  position:relative;width:min(100%,clamp(192px,calc(100vh - 522px),360px));aspect-ratio:1;
+  background:var(--surface);border-radius:50%;container-type:inline-size;display:grid;place-items:center
+}
+.pomo-dial svg{position:absolute;inset:0;width:100%;height:100%;fill:none}
+.pomo-dial circle{stroke:var(--line);stroke-width:10}
+#focus-progress{stroke:var(--accent)}
+.pomo-dial path{stroke:var(--muted);stroke-width:1.3}
+.pomo-dial path:nth-of-type(5n+1){stroke:var(--ink);stroke-width:1.8}
+#wk-body #wk-clock{font-size:18cqw;letter-spacing:-.04em;margin:0;line-height:1;font-weight:650}
+.pomo-presets label{display:flex;align-items:center;gap:6px;color:var(--muted)}
+#wk-body .pomo-presets input[type=number]{width:76px;text-align:center;margin:0;padding:8px 4px;color:var(--ink)}
+.pomo-actions button{min-width:110px}
+.pomo-actions [data-ref="开始"],.pomo-actions [data-ref="休息"]{width:min(320px,70vw);font-size:17px}
+.pomo-actions [data-ref="开始"]:before,.pomo-actions [data-ref="休息"]:before{content:'▶';font-size:13px;margin-right:10px}
+#pomo-today{
+  box-sizing:border-box;display:grid;grid-template-columns:30% 1fr;gap:20px;width:100%;
+  background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px 22px
+}
+.focus-totals{display:grid;gap:8px;color:var(--muted);font-size:12px;border-right:1px solid var(--line)}
+.focus-totals b{display:block;color:var(--ink);font-size:18px}
+.focus-chart{display:flex;gap:10px;margin:8px 0 20px;min-height:72px;font-size:11px;color:var(--muted)}
+.focus-scale{display:flex;flex-direction:column;justify-content:space-between;margin:-9px 0;text-align:right}
+#focus-bars{display:flex;flex:1;position:relative;border-top:1px dashed var(--line);border-bottom:1px solid var(--line)}
+#focus-bars:before{content:'';position:absolute;top:50%;width:100%;border-top:1px dashed var(--line)}
+#focus-bars>div{position:relative;flex:1;display:flex;align-items:end;justify-content:center}
+#focus-bars i{width:72%;max-width:20px;background:var(--accent);border-radius:4px 4px 0 0}
+#focus-bars small{position:absolute;top:100%;padding-top:4px;font-size:inherit;white-space:nowrap}
+#pomo-options{
+  margin:auto;width:min(380px,80vw);padding:24px;background:var(--surface);color:var(--ink);
+  border:1px solid var(--line);border-radius:20px;box-shadow:0 12px 48px #0002
+}
+#pomo-options::backdrop{background:#10182055}
+#pomo-options strong{display:block;font-size:18px;margin-bottom:16px}
+#pomo-options button{float:right;padding:2px 10px;font-size:18px}
+#pomo-options label{display:flex;align-items:center;gap:6px}
+.pomo-style{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+#pomo-options input{accent-color:var(--accent)}
+#pomo-options p{font-size:12px}
+@media(max-width:680px){
+  #pomo-today{grid-template-columns:1fr}
+  .focus-totals{display:flex;justify-content:space-around;border:none}
+  .pomo-presets button{padding-inline:8px}
+}
 
 #review-heat:not(:has(.rv-map)) + *{visibility:hidden}
 #rv-out[aria-busy=true]{cursor:progress}
@@ -698,6 +847,5 @@ body[data-view-name=reports] :is(.date-controls,#export,#view-subtitle){display:
 
 :is(.pomo [data-ref="开始"],.pomo [data-ref="继续"],#rp-toggle,#tt-backup,#wk-open):enabled:hover{filter:brightness(1.1)}
 .tt-panel button:disabled,.tt-cell button:disabled{cursor:default}
-.pomo>div{flex-wrap:wrap;gap:8px}
 .pomo label{min-width:0;overflow-wrap:anywhere}
 .pomo label input[type=number]{max-width:calc(100% - 24px)}

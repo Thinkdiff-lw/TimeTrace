@@ -53,7 +53,8 @@ import localization
 import goals
 import settings
 import paths
-from runtime import InstanceLock, AlreadyRunning, configure_logging, supervise, health_snapshot
+from runtime import (InstanceLock, AlreadyRunning, configure_logging, supervise,
+                     supervise_desktop, health_snapshot)
 from desktop_window import DesktopWindow, activate_existing
 from util import fmt_hms
 
@@ -289,9 +290,10 @@ def on_autostart(icon, item):
     icon.update_menu()
 
 
-def on_quit(icon, item):
+def on_quit(icon, item, *, reason="tray menu"):
     if stop_event.is_set():
         return
+    logging.getLogger("timetrace").info("Desktop exit requested (%s)", reason)
     stop_event.set()
     icon.stop()
 
@@ -693,8 +695,10 @@ def main():
     background_start = _is_background_start()
     logger = configure_logging(paths.data_dir())
     servers, workers = [], []
+    unexpected_exit = False
     try:
         with InstanceLock("application"):
+            logger.info("Desktop starting (pid=%s background=%s)", os.getpid(), background_start)
             try:
                 root=Path(dashboard.DB_PATH).parent
                 if getattr(sys, "frozen", False):
@@ -728,11 +732,11 @@ def main():
                 desktop = DesktopWindow(dashboard.url(), stop_event, set_paused,
                                         is_autostart, set_autostart,
                                         hidden=background_start)
-                desktop.update_exit = lambda: on_quit(icon, None)
+                desktop.update_exit = lambda: on_quit(icon, None, reason="update")
                 if getattr(sys, "frozen", False):
                     def restart_after_restore():
                         desktop.restore_requested = True
-                        threading.Timer(.4, desktop.update_exit).start()
+                        threading.Timer(.4, lambda: on_quit(icon, None, reason="restore")).start()
                     desktop.restart_after_restore = restart_after_restore
                 if widget_key:
                     try:
@@ -758,6 +762,9 @@ def main():
                     worker.start()
                     workers.append(worker)
                 desktop.run()  # The native GUI must own the main thread.
+                unexpected_exit = not stop_event.is_set()
+                if unexpected_exit:
+                    logger.error("Desktop window loop ended without an exit request")
             finally:
                 stop_event.set()
                 if controls.widget_binding:
@@ -773,13 +780,16 @@ def main():
                 for server in servers:
                     server.shutdown()
                     server.server_close()
+                logger.info("Desktop shutdown complete (pid=%s)", os.getpid())
     except AlreadyRunning:
         # A second login/startup source must not turn a background launch into
         # a visible window. Only an explicit manual launch wakes the UI.
         if not background_start and not activate_existing():
             _open_url(dashboard.url())
     except Exception as error:
-        logger.exception("Application startup failed")
+        logger.exception("Desktop process failed")
+        if desktop is not None and desktop.ready.is_set():
+            return 1
         if os.environ.get("TIMETRACE_UPGRADING") == "1":
             raise SystemExit(1)
         import ctypes
@@ -800,7 +810,10 @@ def main():
         env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
         env.pop("TIMETRACE_UPGRADING", None)
         subprocess.Popen([sys.executable], env=env)
+    return int(unexpected_exit)
 
 
 if __name__ == "__main__":
-    main()
+    if getattr(sys, "frozen", False) and "--desktop-worker" not in sys.argv:
+        raise SystemExit(supervise_desktop([sys.executable, "--desktop-worker", *sys.argv[1:]], paths.data_dir()))
+    raise SystemExit(main())

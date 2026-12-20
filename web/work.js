@@ -35,7 +35,7 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
     const n=++generation
     if(currentView!=='work')return
     if(!state)body.textContent='读取中…'
-    const data=tab==='番茄钟'?await call('pulse',{stats:true}):await read()
+    const data=tab==='番茄钟'?await call('pulse',{stats:true,hourly:true}):await read()
     if(tab==='番茄钟')data.prefs=await window.pywebview.api.timer_preferences()
     if(n!==generation||currentView!=='work')return
     state=data;started=performance.now()
@@ -46,13 +46,59 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
   const times=(a,b)=>'开始 '+input('from','datetime-local',local(a).slice(0,16))+' 结束 '+input('to','datetime-local',local(b).slice(0,16))
   const period=v=>({start:Date.parse(v.from),end:Date.parse(v.to)})
   const summary=(label,ms)=>'<span>'+label+' <b>'+show(ms)+'</b></span>'
+  const modes=[
+    {label:tr('专注','Focus'),minutes:25,presets:[15,25,45,60]},
+    {label:tr('短休息','Short break'),minutes:5,presets:[3,5,10]},
+    {label:tr('长休息','Long break'),minutes:15,presets:[15,20,30]}
+  ]
+  let mode=0
+  const minuteUnit=tr(' 分钟',' min')
   function showFocus(focus){
     if(!focus||!$('pomo-today'))return
-    const m=Math.floor(focus.ms/60000), seconds=Math.floor(focus.ms/1000)%60
-    $('pomo-today').textContent=tr('今日完成 '+focus.count+' 轮   ·   专注 '+m+' 分 '+seconds+' 秒',
-      'Today · '+focus.count+' completed · '+m+'m '+seconds+'s focused')
+    const minutes=Math.floor(focus.ms/60000)
+    const hours=Math.floor(minutes/60)
+    $('focus-total').textContent=(hours?hours+tr(' 小时 ',' h '):'')+minutes%60+minuteUnit
+    $('focus-count').textContent=focus.count+tr(' 轮',' rounds')
+    const chart=$('focus-bars')
+    if(!focus.hourly)return
+    const values=focus.hourly.map(ms=>Math.round(ms/1000))
+    const key=focus.start+':'+values.join(',')
+    if(chart.dataset.key===key)return
+    chart.dataset.key=key
+    const ceiling=Math.max(30,Math.ceil(Math.max(...values)/900)*15)
+    $('focus-max').textContent=ceiling+minuteUnit
+    $('focus-mid').textContent=ceiling/2+minuteUnit
+    chart.innerHTML=values.map((seconds,index)=>{
+      const time=clock(focus.start+index*3600000).slice(0,5)
+      const label=time+' · '+Math.floor(seconds/60)+minuteUnit+' '+seconds%60+tr(' 秒',' s')
+      return `<div title="${label}" aria-label="${label}" role="img">
+        <i style="height:${seconds/(ceiling*60)*100}%"></i>
+        ${index%4===0?'<small>'+time+'</small>':''}
+      </div>`
+    }).join('')
   }
-  function render(){
+  function idleControls(){
+    const current=modes[mode]
+    return `<div class="pomo-presets">
+      ${current.presets.map(n=>btn('preset',n+minuteUnit,n)).join('')}
+      <label>${input(mode?'rest-min':'work-min','number',current.minutes)}${minuteUnit}</label>
+    </div>
+    <div class="pomo-actions">
+      ${mode?btn('timer',tr('开始休息','Start break'),'休息'):btn('timer',tr('开始专注','Start focus'),'开始')}
+      <button type="button" popovertarget="pomo-options">${tr('桌面计时器','Desktop timer')}</button>
+    </div>`
+  }
+  function dial(){
+    return `<div class="pomo-dial">
+      <svg viewBox="0 0 240 240" aria-hidden="true">
+        <circle cx="120" cy="120" r="113"/>
+        <circle id="focus-progress" cx="120" cy="120" r="113" pathLength="100" transform="rotate(-90 120 120)"/>
+        ${Array.from({length:60},(_,n)=>`<path transform="rotate(${n*6} 120 120)" d="M120 20v${n%5?5:11}"/>`).join('')}
+      </svg>
+      <h2 id="wk-clock"></h2>
+    </div>`
+  }
+  function render(force=false){
     const s=state
     if(tab==='补录'){
       body.innerHTML=submit('wk-add','添加离线活动')+'<label><input type="checkbox" id="wk-prompt" '+(s.prompt?'checked':'')+'>离开 30 分钟后提示</label>'+
@@ -64,18 +110,35 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
     }
     if(tab==='番茄钟'){
       const t=s.timer
-      if(!t&&$('work-min')){showFocus(s.focus);return}
-      body.innerHTML='<div class="pomo"><small id="pomo-today"></small><h2 id="wk-clock"></h2>'+
-        (t?btn('timer',t.running?'暂停':'继续',t.running?'暂停':'继续')+
-          button('pomo-show',tr('显示小窗','Show timer'))+btn('timer','提前结束','结束'):
-          '<div class="pomo-presets">'+[15,25,45,60].map(n=>btn('preset',n+tr(' 分钟',' min'),n)).join('')+'</div>'+
-          '<div><label>'+tr('专注','Focus')+input('work-min','number',25)+tr('分钟','min')+'</label>'+btn('timer','开始','开始')+'</div>'+
-          '<div><label>'+tr('休息','Break')+input('rest-min','number',5)+tr('分钟','min')+'</label>'+btn('timer',tr('开始休息','Start break'),'休息')+'</div>')+
+      if(!force&&!t&&body.querySelector('.pomo-presets')){showFocus(s.focus);return}
+      const header=t
+        ? '<strong class="pomo-status">'+(t.kind==='休息'?tr('休息','Break'):tr('专注','Focus'))+(t.running?'':tr(' · 已暂停',' · Paused'))+'</strong>'
+        : '<div class="pomo-modes">'+modes.map((item,i)=>btn('mode',item.label,i)).join('')+'</div>'
+      const controls=t
+        ? '<div class="pomo-actions">'+btn('timer',t.running?tr('暂停','Pause'):tr('继续','Resume'),t.running?'暂停':'继续')+
+          button('pomo-show',tr('显示小窗','Show timer'))+btn('timer',tr('提前结束','End early'),'结束')+
+          '<button type="button" popovertarget="pomo-options">'+tr('桌面计时器','Desktop timer')+'</button></div>'
+        : idleControls()
+      body.innerHTML=`<div class="pomo">
+        ${header}${dial()}${controls}
+        <section id="pomo-today">
+          <div class="focus-totals">
+            <div>${tr('今日专注','Today')}<b id="focus-total"></b></div>
+            <div>${tr('完成','Completed')}<b id="focus-count"></b></div>
+          </div>
+          <div class="focus-chart">
+            <div class="focus-scale"><span id="focus-max"></span><span id="focus-mid"></span><span>0</span></div>
+            <div id="focus-bars"></div>
+          </div>
+        </section>
+        <section id="pomo-options" popover>
+          <button type="button" popovertarget="pomo-options" popovertargetaction="hide" aria-label="${tr('关闭','Close')}">×</button>
+          <strong>${tr('桌面计时器','Desktop timer')}</strong>`+
         '<div class="pomo-style"><label>'+tr('小窗主题','Timer theme')+' <select id="pomo-theme">'+
         ['black','white','blue'].map((v,i)=>'<option value="'+v+'">'+tr(['黑色','白色','深海蓝'][i],['Black','White','Ocean blue'][i])+'</option>').join('')+
         '</select></label><label><input type="checkbox" id="pomo-lock"> '+tr('锁定位置','Lock position')+'</label></div>'+
         '<label class="pomo-card"><input id="pomo-card" type="checkbox"> '+tr('在桌面卡片显示今日专注','Show focus on desktop card')+'</label>'+
-        '<p>'+tr('左侧小窗可暂停、继续或修改时间。点 × 隐藏，倒计时继续。','Pause, resume or edit the timer on the left. × hides it without stopping.')+'</p></div>'
+        '<p>'+tr('左侧小窗可暂停、继续或修改时间。点 × 隐藏，倒计时继续。','Pause, resume or edit the timer on the left. × hides it without stopping.')+'</p></section></div>'
       function sync(prefs){
         s.prefs=prefs
         $('pomo-theme').value=prefs.theme
@@ -86,8 +149,17 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
       showFocus(s.focus)
       sync(s.prefs)
       if(!t){
-        $('work-min').oninput=()=>body.querySelectorAll('[data-do=preset]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ref===$('work-min').value))
-        $('work-min').oninput()
+        body.querySelectorAll('[data-do=mode]').forEach(b=>b.setAttribute('aria-pressed',Number(b.dataset.ref)===mode))
+        const field=$(mode?'rest-min':'work-min')
+        field.min=1
+        field.max=1440
+        field.setAttribute('aria-label',modes[mode].label+minuteUnit)
+        field.oninput=()=>{
+          modes[mode].minutes=field.value
+          body.querySelectorAll('[data-do=preset]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.ref===field.value))
+          tick()
+        }
+        field.oninput()
       }
       const update=run(async(key,value)=>{
         try{sync(await window.pywebview.api.timer_preferences(key,value))}
@@ -103,8 +175,13 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
   function tick(){
     if(document.hidden||window.hostHidden||currentView!=='work'||!$('wk-clock'))return
     const t=state.timer
-    const left=t?Math.max(0,Math.ceil((t.left-(t.running?state.now+performance.now()-started-t.since:0))/1000)):0
-    $('wk-clock').textContent=t?(t.kind==='休息'?'休息 ':'专注 ')+Math.floor(left/60)+':'+String(left%60).padStart(2,'0')+(t.running?'':' · 已暂停'):'准备开始'
+    const elapsed=t?.running?Math.max(0,state.now+performance.now()-started-t.since):0
+    const remaining=t?Math.max(0,t.left-elapsed):Math.min(1440,Math.max(0,Number(modes[mode].minutes)))*60000
+    const left=Math.ceil(remaining/1000)
+    const display=[Math.floor(left/60),left%60].map(n=>String(n).padStart(2,'0')).join(':')
+    if($('wk-clock').textContent!==display)$('wk-clock').textContent=display
+    const progress=t?remaining/(t.duration||t.left||1):remaining/3600000
+    $('focus-progress').style.strokeDasharray=Math.min(100,progress*100)+' 100'
   }
   visibleInterval(tick,500)
   let checking=false
@@ -112,7 +189,7 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
     if(document.hidden||window.hostHidden||checking||document.querySelector('dialog'))return
     checking=true
     try{
-      const p=await call('pulse',{stats:currentView==='work'&&tab==='番茄钟'})
+      const p=await call('pulse',{hourly:true,stats:currentView==='work'&&tab==='番茄钟'})
       if(currentView==='work'&&tab==='番茄钟'&&state&&$('wk-clock')){
         const changed=state.timer?.running!==p.timer?.running||state.timer?.id!==p.timer?.id
         state.timer=p.timer;state.now=p.now;started=performance.now()
@@ -141,14 +218,21 @@ window.setupWork=({$,button,options,clock,seconds,local,api,run,on,dialog,revise
   host.onclick=run(async e=>{
     const {do:op,ref}=e.target.dataset
     if(!op)return
+    if(op==='mode'){
+      mode=Number(ref)
+      render(true)
+      body.querySelector('[data-do=mode][aria-pressed=true]').focus()
+      return
+    }
     if(op==='preset'){
-      $('work-min').value=ref
-      $('work-min').oninput()
+      const field=$(mode?'rest-min':'work-min')
+      field.value=ref
+      field.oninput()
       return
     }
     if(op==='timer'){
       const begin=ref==='开始'||ref==='休息'
-      const minutes=begin?Number($(ref==='开始'?'work-min':'rest-min').value):0
+      const minutes=begin?Number(modes[mode].minutes):0
       if(begin&&(!Number.isInteger(minutes)||minutes<1||minutes>1440))throw Error(tr('请输入 1–1440 分钟','Enter 1–1440 minutes'))
       await call('timer',{action:ref,minutes,timer_id:state.timer?.id||''})
       if(begin)await window.pywebview.api.show_pomodoro()

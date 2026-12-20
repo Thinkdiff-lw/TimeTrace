@@ -92,7 +92,13 @@ def run():
      assert js(f"(document.documentElement.dataset.theme||'light')==='{theme}'"),theme
      assert js("document.documentElement.scrollWidth<=innerWidth"),(theme,view)
      assert js("document.querySelectorAll('.side-nav [aria-current=page]').length===1"),view
-    js("showView('settings');document.scrollingElement.scrollTop=240")
+    js("showView('settings')")
+    for section in range(6):
+     js(f"document.querySelectorAll('.pref-nav button')[{section}].click()")
+     assert js("document.querySelectorAll('.pref-group:not([hidden])').length===1")
+     assert js("document.documentElement.scrollWidth<=innerWidth"),(theme,section)
+    js("selectPreference('goals');document.getElementById('goals').closest('details').open=true")
+    js("document.scrollingElement.scrollTop=240")
     assert js("document.scrollingElement.scrollTop>0")
     js("showView('review')")
     assert js("document.scrollingElement.scrollTop===0")

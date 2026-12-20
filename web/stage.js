@@ -369,6 +369,7 @@ function settingsUI(){
     }
   }
   const panel=$('tt-backup').closest('details')
+  window.refreshSettingsBackups=run(()=>refreshBackups())
   panel.addEventListener('toggle',run(async()=>{if(panel.open)await refreshBackups(true)}))
   on('tt-refresh',()=>refreshBackups())
   on('tt-dir',async()=>{if(await api('directory'))await refreshBackups(true)})
@@ -425,6 +426,7 @@ async function refreshLive(){
 function groupSettings(){
   const root=$('view-settings')
   const groups=[]
+  const tr=(zh,en)=>window.ttLanguage==='en'?en:zh
   const group=(node,title)=>{
     node.classList.add('pref-group','tt-panel')
     node.querySelector(':scope > .sec-label')?.remove()
@@ -442,46 +444,156 @@ function groupSettings(){
     panel.append(el)
     return panel
   }
+  const summaryValue=(section,id)=>{
+    const value=document.createElement('span')
+    value.className='pref-current'
+    value.id=id
+    section.querySelector('summary').append(value)
+  }
   const general=group(sectionOf('set-autostart'),'常规设置')
-  const card=group($('card-controls'),'桌面卡片')
-  group(sectionOf('set-sed'),'休息提醒')
-  const categories=group(document.createElement('section'),'分类管理')
-  categories.append($('tt-content').closest('details'),fold('cat-colors','分类名称与颜色'),fold('uncat','应用与网站归类'))
-  const data=group(document.createElement('section'),'数据管理')
-  $('tt-backup').closest('details').querySelector('summary').textContent='备份、恢复与设备导入'
-  data.append($('tt-backup').closest('details'),fold('set-autoexp','CSV 导出与定时保存'),$('tt-check').closest('details'))
-  const advanced=group($('tt-settings'),'高级设置')
-  $('tt-audio').closest('details').querySelector('summary').after($('set-idle').closest('.set-row'))
-  advanced.append(fold('ex-apps','不记录的应用与网站'),$('day-settings'),$('today-tools'),$('ai-panel'))
   general.append(fold('goals','每日目标'))
+  const card=group($('card-controls'),'桌面卡片')
+  const breaks=group(sectionOf('set-sed'),'休息提醒')
+  const repeat=$('set-sednag').closest('.set-row')
+  const repeatPanel=document.createElement('details')
+  repeatPanel.innerHTML='<summary>'+tr('催促间隔','Repeat every')+'</summary>'
+  summaryValue(repeatPanel,'pref-repeat')
+  repeatPanel.append(repeat)
+  breaks.append(repeatPanel)
+
+  const categories=group(document.createElement('section'),'分类管理')
+  const colors=fold('cat-colors','分类名称与颜色')
+  colors.open=true
+  summaryValue(colors,'pref-category-count')
+  categories.append(colors,fold('uncat','应用与网站归类'),$('tt-content').closest('details'))
+
+  const data=group(document.createElement('section'),'数据管理')
+  const backup=$('tt-backup').closest('details')
+  const backupAction=$('tt-backup').closest('.backup-line')
+  backupAction.className='pref-action'
+  backupAction.insertAdjacentHTML('afterbegin','<div class="pref-action-label"><strong>'+tr('数据备份','Data backup')+'</strong></div>')
+  backupAction.firstElementChild.append($('tt-last'))
+  const restore=document.createElement('div')
+  restore.className='pref-action'
+  restore.innerHTML='<strong>'+tr('从备份恢复','Restore from backup')+'</strong>'
+  restore.append($('tt-restore'))
+  const exportOptions=fold('set-autoexp',tr('CSV 导出与定时保存','CSV export and schedule'))
+  const transfer=$('wk-open').closest('.transfer-tools')
+  const migration=document.createElement('details')
+  migration.innerHTML='<summary>'+tr('设备迁移','Device transfer')+'</summary>'
+  migration.append(transfer)
+  backup.querySelector('summary').textContent=tr('自动备份与历史','Scheduled backups and history')
+  data.append(backupAction,restore,backup,migration,exportOptions,$('tt-check').closest('details'))
+
+  const advanced=group($('tt-settings'),'高级设置')
+  const closedWindow=$('pref-close-window')
+  if(closedWindow){
+    const behavior=document.createElement('details')
+    behavior.innerHTML='<summary>'+tr('关闭窗口','Closing the window')+'</summary>'
+    const description=closedWindow.querySelector('.set-tip')
+    behavior.append(description)
+    closedWindow.replaceWith(behavior)
+  }
+  const audio=$('tt-audio').closest('details')
+  audio.querySelector('summary').after($('set-idle').closest('.set-row'))
+  const excluded=fold('ex-apps','不记录的应用与网站')
+  summaryValue(excluded,'pref-excluded-count')
+  summaryValue($('day-settings'),'pref-day-start')
+  advanced.append(excluded,$('day-settings'),audio,$('today-tools'),$('ai-panel'))
   const nav=document.createElement('nav')
   nav.className='pref-nav'
   nav.setAttribute('aria-label','设置分组')
-  for(const node of groups){
+  const paths=[
+    'M4 6h16M4 12h16M4 18h16M8 4v4m8 2v4m-6 2v4',
+    'M3 4h18v13H3zM8 21h8m-4-4v4',
+    'M4 17h16l-2-4V9a6 6 0 0 0-12 0v4zM10 20q2 2 4 0',
+    'M3 3h9l10 10-9 9L3 12ZM8 8h.1',
+    'M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 0 0 16 0V6M4 12a8 3 0 0 0 16 0',
+    'M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M5 12a7 7 0 1 0 14 0 7 7 0 1 0-14 0M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0'
+  ]
+  window.selectPreference=id=>{
+    const active=$(id).closest('.pref-group')
+    groups.forEach((node,index)=>{
+      node.hidden=node!==active
+      nav.children[index].setAttribute('aria-pressed',String(node===active))
+    })
+    if(active===data)window.refreshSettingsBackups()
+    if(active===card)loadPreview()
+  }
+  for(const [index,node] of groups.entries()){
+    if(!node.id)node.id='pref-'+index
     const link=document.createElement('button')
     link.textContent=node.querySelector('h3').textContent
-    link.onclick=()=>node.scrollIntoView({block:'start'})
+    link.insertAdjacentHTML('afterbegin',`<svg aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[index]}"/></svg>`)
+    link.setAttribute('aria-controls',node.id)
+    link.onclick=()=>window.selectPreference(node.id)
     nav.append(link)
   }
   root.prepend(nav)
   root.append(...groups)
+  window.selectPreference(general.id)
   const display=document.createElement('div')
   display.id='card-display'
   card.querySelector('.card-control').after(display)
+  const layout=document.createElement('div')
+  layout.className='pref-card-layout'
+  const fields=document.createElement('div')
+  fields.className='pref-card-fields'
+  fields.append(...card.querySelectorAll(':scope > :not(h3)'))
+  const preview=document.createElement('section')
+  preview.className='pref-card-preview'
+  preview.innerHTML=`<h4>${tr('卡片预览','Card preview')}</h4>
+    <div class="pref-card-scene"><div class="pref-card-sample" inert></div></div>
+    <p class="pref-card-caption" role="status"></p>`
+  layout.append(fields,preview)
+  card.append(layout)
+  const scene=preview.querySelector('.pref-card-scene')
+  const sample=scene.firstElementChild
+  const sampleRoot=sample.attachShadow({mode:'open'})
+  const mode=$('widget-mode')
+  const caption=preview.querySelector('.pref-card-caption')
+  let previewCard,displayValues,previewRevision=0
+  function drawPreview(){
+    const custom=mode.value==='自定义'
+    const supported=custom||['大号','中号','小号'].includes(mode.value)
+    sample.hidden=!previewCard||!supported
+    caption.hidden=!sample.hidden
+    if(sample.hidden){
+      caption.textContent=supported?tr('正在读取卡片…','Loading card…'):
+        tr('点击「应用并显示」查看此样式。','Select Apply and show to see this style.')
+      return
+    }
+    const options=custom?previewCard.options:{...previewCard.options,...displayValues}
+    renderCard(sampleRoot,mode.value,{...previewCard,options})
+    const article=sampleRoot.querySelector('article')
+    const zoom=custom?options.layout.scale/100:1
+    const scale=Math.min(1,(scene.clientWidth-24)/(article.offsetWidth*zoom),
+      (scene.clientHeight-24)/(article.offsetHeight*zoom))
+    sample.style.transform=`scale(${Math.max(0,scale)})`
+  }
+  const loadPreview=run(async()=>{
+    const revision=++previewRevision
+    const snapshot=await api('card_layout')
+    if(revision!==previewRevision)return
+    previewCard=snapshot.card
+    drawPreview()
+  })
+  new ResizeObserver(drawPreview).observe(scene)
   const customize=document.createElement('button')
   customize.id='customize-card'
   customize.textContent=window.ttLanguage==='en'?'Customize card':'卡片自定义'
   card.querySelector('h3').append(customize)
   customize.onclick=run(()=>window.editCard(api))
-  const mode=$('widget-mode')
   const sync=()=>{
     display.querySelectorAll('[data-option]').forEach(row=>{
       row.hidden=!['大号','中号','小号'].includes(mode.value) ||
         (row.dataset.option==='透明度' && $('card-主题').value==='全透明')
     })
+    drawPreview()
   }
   mode.onchange=sync
   function draw({choices,values,pinned}){
+    displayValues=values
     display.replaceChildren()
     for(const [key,list] of Object.entries({...choices,'置顶':null})){
       const row=document.createElement('div')
@@ -504,7 +616,11 @@ function groupSettings(){
       control.onchange=run(async()=>{
         const value=list?list[control.selectedIndex]:control.checked
         control.disabled=true
-        try{await api('card_display',{key,value});sync()}
+        try{
+          const snapshot=await api('card_display',{key,value})
+          displayValues=snapshot.values
+          sync()
+        }
         catch(e){await window.refreshCardSettings();throw e}
         finally{control.disabled=false}
       })
@@ -515,6 +631,7 @@ function groupSettings(){
     const [snapshot,current]=await Promise.all([api('card_display'),api('config')])
     mode.value=current.widget_mode||'大号'
     draw(snapshot)
+    if(!card.hidden)await loadPreview()
   })
   window.refreshCardSettings()
 }
@@ -533,7 +650,7 @@ async function start(){
   groupSettings();
   $('today-tools').insertAdjacentHTML('beforeend','<div id="tt-live" aria-label="当前采集详情"></div>');
   $('today-tools').addEventListener('toggle',()=>{if($('today-tools').open)run(refreshLive)();else $('tt-live').textContent=''})
-  $('live-label').onclick=()=>{showView('settings');$('today-tools').open=true;$('today-tools').scrollIntoView({block:'center'})};
+  $('live-label').onclick=()=>{showView('settings');window.selectPreference('today-tools');$('today-tools').open=true;$('today-tools').scrollIntoView({block:'center'})};
   if(cfg.notice)toast(cfg.notice);
   visibleInterval(()=>{if(!document.hidden&&!window.hostHidden&&['today','settings'].includes(currentView))refreshLive().catch(()=>{$('tt-live').textContent='数据过期'})},1000);
   await refreshLive();

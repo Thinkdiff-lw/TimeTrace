@@ -405,18 +405,22 @@
   <div id="view-settings" class="app-view" hidden>
     <div class="sec" style="border-top:none; margin-top:6px; padding-top:0;">
       <div class="sec-label"><span class="en">General</span><span class="zh" style="margin-left:auto;">常规</span></div>
-      <div class="set-row"><label class="set-name" for="tt-language" translate="no">语言 / Language</label><select id="tt-language" translate="no"><option value="zh-CN">简体中文</option><option value="en">English</option></select></div>
+      <div class="set-row"><label class="set-name" for="tt-language">语言</label><select id="tt-language" translate="no"><option value="zh-CN">简体中文</option><option value="en">English</option></select></div>
       <div class="set-row desktop-only" hidden><label class="set-name" for="set-autostart">开机启动</label><input id="set-autostart" type="checkbox"><span class="set-tip">登录电脑后在托盘中启动，不弹出窗口</span></div>
-      <div class="set-row desktop-only" hidden><span class="set-name">当前版本</span><span id="release-version"></span>
-        <button id="update-check">检查更新</button>
-        <label class="set-tip"><input type="checkbox" id="update-auto"> 每天自动检查 GitHub 更新</label>
+      <div class="set-row desktop-only" hidden>
+        <label class="set-name" for="update-auto">每日检查更新</label>
+        <input type="checkbox" id="update-auto">
+        <span class="set-tip">每天自动检查 GitHub 更新</span>
+      </div>
+      <div class="set-row desktop-only" hidden><span class="set-name">当前版本</span>
+        <div class="pref-row-actions"><span id="release-version"></span><button id="update-check">检查更新</button></div>
       </div>
       <div class="set-row" id="update-panel" hidden translate="no" style="flex-wrap:wrap">
         <strong id="update-status" role="status"></strong>
         <div id="update-notes" style="flex-basis:100%;white-space:pre-wrap;overflow-wrap:anywhere;max-height:180px;overflow:auto"></div>
         <button id="update-install" hidden></button><button id="update-skip" hidden></button>
       </div>
-      <div class="set-row desktop-only" hidden><span class="set-name">关闭窗口</span><span class="set-tip">隐藏到托盘并继续记录；停止使用时，在托盘菜单中选择“退出”</span></div>
+      <div class="set-row desktop-only" id="pref-close-window" hidden><span class="set-name">关闭窗口</span><span class="set-tip">隐藏到托盘并继续记录；停止使用时，在托盘菜单中选择“退出”</span></div>
       <div class="set-row">
         <label class="set-name" for="set-idle">挂机阈值</label>
         <input id="set-idle" class="set-num" type="number" min="10" max="3600" step="5"><span class="set-unit">秒</span>
@@ -490,32 +494,35 @@
       </div>
     </div>
 
-    <div class="sec">
+    <div class="sec" id="break-settings">
       <div class="sec-label"><span class="en">Sedentary reminder</span><span class="zh" style="margin-left:auto;">久坐提醒</span></div>
       <div class="set-row">
-        <label class="set-name">启用久坐提醒</label>
+        <label class="set-name" for="set-sed">启用久坐提醒</label>
         <input id="set-sed" type="checkbox">
         <span class="set-tip">连续使用电脑达到上限时，弹窗提醒起身活动</span>
       </div>
       <div class="set-row">
-        <label class="set-name" for="sed-skin">提醒皮肤</label>
-        <select id="sed-skin"><option value="pill">顶部胶囊</option><option value="toast">右下角通知</option><option value="center">居中休息卡片</option></select>
-        <button id="sed-preview" type="button">预览提醒</button>
-      </div>
-      <div class="set-row">
-        <label class="set-name">久坐上限</label>
+        <label class="set-name" for="set-sedmin">久坐上限</label>
         <input id="set-sedmin" class="set-num" type="number" min="5" max="480" step="5"><span class="set-unit">分钟</span>
         <span class="set-tip">连续使用满这么久开始提醒</span>
       </div>
       <div class="set-row">
-        <label class="set-name">催促间隔</label>
+        <label class="set-name" for="set-sednag">催促间隔</label>
         <input id="set-sednag" class="set-num" type="number" min="1" max="120" step="1"><span class="set-unit">分钟</span>
         <span class="set-tip">提醒后仍不休息，每隔这么久再催一次，直到你真的起身</span>
       </div>
       <div class="set-row">
-        <label class="set-name">休息判定</label>
+        <label class="set-name" for="set-sedbrk">休息判定</label>
         <input id="set-sedbrk" class="set-num" type="number" min="1" max="120" step="1"><span class="set-unit">分钟</span>
         <span class="set-tip">连续空闲或锁屏满这么久才算休息、连坐清零；提前回来或解锁会继续累计</span>
+      </div>
+      <div class="skin-picker">
+        <label class="set-name" for="sed-skin">提醒皮肤</label>
+        <select id="sed-skin"><option value="pill">顶部胶囊</option><option value="toast">右下角通知</option><option value="center">居中休息卡片</option></select>
+        <div id="skin-options" hidden></div>
+      </div>
+      <div class="preview-action">
+        <button id="sed-preview" type="button">预览提醒</button>
       </div>
     </div>
   </div><!-- /view-settings -->
@@ -552,7 +559,8 @@ async function postJSON(path, body) {
     if (!response.ok || !result.ok) throw new Error('保存失败，请检查输入后重试');
     message.textContent = '';
     await load(dateInput.value);
-  } catch (error) { message.textContent = error.message || '连接失败，请重试'; }
+    return true;
+  } catch (error) { message.textContent = error.message || '连接失败，请重试'; return false; }
 }
 
 function appLabel(n) { return window.appAliases?.[n] || (n || '').replace(/\.exe$/i, ''); }  // 仅用于显示：去掉 .exe 后缀
@@ -624,6 +632,13 @@ function renderSettings(d) {
   if (document.activeElement !== sedMin) sedMin.value = s.sedentary_minutes ?? 60;
   if (document.activeElement !== sedNag) sedNag.value = s.sedentary_nag_minutes ?? 10;
   if (document.activeElement !== sedBrk) sedBrk.value = s.sedentary_break_minutes ?? 5;
+  const repeatValue=document.getElementById('pref-repeat')
+  if(repeatValue)repeatValue.textContent=sedNag.value+(window.ttLanguage==='en'?' min':' 分钟')
+  const dayStart=document.getElementById('pref-day-start')
+  if(dayStart){
+    const minutes=s.day_start||0
+    dayStart.textContent=[Math.floor(minutes/60),minutes%60].map(n=>String(n).padStart(2,'0')).join(':')
+  }
   const goalSkin=document.getElementById('goal-skin')
   if(document.activeElement!==goalSkin)goalSkin.value=s.goal_skin||'ring'
   goalSkin.onchange=()=>setSetting('goal_skin',goalSkin.value)
@@ -634,7 +649,68 @@ function renderSettings(d) {
   }
   const skin=document.getElementById('sed-skin')
   if(document.activeElement!==skin)skin.value=s.sedentary_skin||'pill'
-  skin.onchange=()=>setSetting('sedentary_skin',skin.value)
+  const choices=document.getElementById('skin-options')
+  if(choices.hidden){
+    const sizes={pill:[590,82],toast:[366,176],center:[400,348]}
+    const observer=new ResizeObserver(entries=>{
+      for(const {target,contentRect} of entries){
+        const frame=target.firstElementChild
+        const scale=Math.min(contentRect.width/frame.width,contentRect.height/frame.height,.65)
+        frame.style.transform=`translate(-50%, -50%) scale(${scale})`
+      }
+    })
+    for(const option of skin.options){
+      const card=document.createElement('div')
+      const sample=document.createElement('div')
+      sample.className='skin-sample'
+      sample.setAttribute('aria-hidden','true')
+      const frame=document.createElement('iframe')
+      frame.title=option.textContent
+      frame.tabIndex=-1
+      frame.src='/break.html?thumbnail'
+      const [width,height]=sizes[option.value]
+      frame.width=width
+      frame.height=height
+      frame.dataset.skin=option.value
+      sample.append(frame)
+      observer.observe(sample)
+
+      const button=document.createElement('button')
+      button.type='button'
+      button.dataset.skin=option.value
+      button.textContent=option.textContent
+      button.onclick=()=>{
+        skin.value=option.value
+        skin.dispatchEvent(new Event('change'))
+      }
+      card.append(button,sample)
+      choices.append(card)
+    }
+    skin.hidden=true
+    choices.hidden=false
+  }
+  for(const frame of choices.querySelectorAll('iframe')){
+    const data={
+      skin:frame.dataset.skin,preview:true,en:window.ttLanguage==='en',
+      minutes:Number(sedMin.value),duration:Number(sedBrk.value)*60
+    }
+    const update=()=>frame.contentWindow.render?.(data)
+    frame.onload=update
+    update()
+  }
+  const highlight=()=>choices.querySelectorAll('button').forEach(button=>{
+    button.setAttribute('aria-pressed',button.dataset.skin===skin.value)
+  })
+  highlight()
+  skin.onchange=async()=>{
+    highlight()
+    for(const button of choices.querySelectorAll('button'))button.disabled=true
+    if(!await setSetting('sedentary_skin',skin.value)){
+      skin.value=s.sedentary_skin||'pill'
+      highlight()
+    }
+    for(const button of choices.querySelectorAll('button'))button.disabled=false
+  }
   document.getElementById('sed-preview').onclick=async()=>{
     try{
       if(!await window.pywebview.api.preview_break(skin.value))toast(window.ttLanguage==='en'?'Close the active reminder first':'请先关闭当前提醒')
@@ -651,6 +727,8 @@ async function setColor(category, color) {
 const BUILTIN_CATS = ['工作', '学习', '娱乐', '社交', '其他'];
 function renderColors(d) {
   const colors = d.category_colors || {};
+  const count=document.getElementById('pref-category-count')
+  if(count)count.textContent=(CAT_NAMES||[]).length+(window.ttLanguage==='en'?' categories':' 个分类')
   document.getElementById('cat-colors').innerHTML = (CAT_NAMES || []).map(c => {
     const del = BUILTIN_CATS.includes(c) ? '' :
       `<button class="cc-del" title="删除分类" data-action="remove-category" data-name="${esc(c)}">×</button>`;
@@ -671,6 +749,8 @@ function addCategory() {
 function removeCategory(name) { postCategory('remove', name); }
 function renderExclude(d) {
   const ex = d.exclude || { apps: [], domains: [] };
+  const count=document.getElementById('pref-excluded-count')
+  if(count)count.textContent=((ex.apps||[]).length+(ex.domains||[]).length)+(window.ttLanguage==='en'?' excluded':' 项')
   const chip = (kind, v) => `<span class="ex-chip">${esc(kind === 'apps' ? appLabel(v) : v)}<button title="移除" data-action="remove-exclude" data-kind="${esc(kind)}" data-name="${esc(v)}">×</button></span>`;
   document.getElementById('ex-apps').innerHTML =
     (ex.apps || []).length ? ex.apps.map(v => chip('apps', v)).join('') : '<span class="ex-empty">— 暂无 —</span>';
@@ -745,7 +825,7 @@ function renderCategory(d) {
   const ro = document.getElementById('goals-ro');
   if (ro) {
     ro.innerHTML = goalRowsRO || '<button type="button">设置每日目标</button>';
-    if(!goalRowsRO)ro.querySelector('button').onclick=()=>{showView('settings');document.getElementById('goals').closest('details')?.setAttribute('open','');document.getElementById('goals').scrollIntoView()};
+    if(!goalRowsRO)ro.querySelector('button').onclick=()=>{showView('settings');window.selectPreference?.('goals');document.getElementById('goals').closest('details')?.setAttribute('open','');document.getElementById('goals').scrollIntoView()};
   }
   const un = d.uncategorized || [];
   document.getElementById('uncat').innerHTML = un.length
