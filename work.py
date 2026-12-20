@@ -603,44 +603,46 @@ def worker(path,stop,live,notify):
 def widget(path,live,mode=None):
     import performance
     import settings
-    with performance.snapshot(path) as db:
+    with performance.snapshot(path, "widget config") as db:
         cfg=ledger.config(db)
         mode=mode or cfg.get('widget_mode','大号')
         private=live.get('locked') or live.get('excluded') or live.get('health')!='running'
         result=dict(mode=mode,hidden=bool(private),limit=settings.get('sedentary_minutes',60)*60)
-        if mode in ('大号','中号','小号','自定义'):
-            import goals,dashboard
-            k=activity.day_label()
-            import card_options
-            yesterday=(date.fromisoformat(k)-timedelta(days=1)).isoformat()
-            days=performance.daily(path,[yesterday,k])
-            day,prior=days[k],days[yesterday]
-            stats=dashboard.sedentary_stats(k) or {}
-            result['card']=dict(total=day.total/1000,study=day.cats['学习']/1000,
-                goal=goals.load_goals().get('学习',0)*60,
-                apps=[] if live.get('locked') or live.get('excluded') else
-                    [[app,ms/1000] for app,ms in day.apps.most_common(4)],
-                hours=[[day.card_hours_index[h,c]/1000 for c in range(4)] for h in range(24)],
-                rest=dict(stale=stats.get('stale',True),sit_s=stats.get('sit_s',0),breaks=stats.get('breaks',0)))
-            card=result['card']
-            timer=cfg.get('timer')
-            card['timerStatus']=('running' if timer['running'] else 'paused') if timer else 'idle'
-            if (mode=='自定义' or settings.get('pomodoro_card',False)) and not private:
-                card['focus']=pomodoro_today(db,ledger.now())
-            card.update(options=card_options.preferences(),icons=card_options.icons(card['apps']),
-                        work=day.cats['工作']/1000,
-                        previous=[prior.total/1000,prior.cats['学习']/1000,prior.cats['工作']/1000],
-                        limit=result['limit'] if settings.get('sedentary_enabled',True) else 0)
-            if mode=='自定义':
-                opts=card['options']
-                opts['custom']=True
-                opts['主题']=opts['layout']['theme']
-                opts['透明度']=opts['layout']['opacity']
-                opts['主指标']='屏幕时间'
-            return result
-        if private or mode not in ('学习','综合'):
-            return result
-        category='学习' if mode=='学习' else '工作'
+    # Close the config snapshot before daily() opens another connection or icons touch the OS.
+    if mode in ('大号','中号','小号','自定义'):
+        import goals,dashboard
+        k=activity.day_label()
+        import card_options
+        yesterday=(date.fromisoformat(k)-timedelta(days=1)).isoformat()
+        days=performance.daily(path,[yesterday,k])
+        day,prior=days[k],days[yesterday]
+        stats=dashboard.sedentary_stats(k) or {}
+        result['card']=dict(total=day.total/1000,study=day.cats['学习']/1000,
+            goal=goals.load_goals().get('学习',0)*60,
+            apps=[] if live.get('locked') or live.get('excluded') else
+                [[app,ms/1000] for app,ms in day.apps.most_common(4)],
+            hours=[[day.card_hours_index[h,c]/1000 for c in range(4)] for h in range(24)],
+            rest=dict(stale=stats.get('stale',True),sit_s=stats.get('sit_s',0),breaks=stats.get('breaks',0)))
+        card=result['card']
+        timer=cfg.get('timer')
+        card['timerStatus']=('running' if timer['running'] else 'paused') if timer else 'idle'
+        if (mode=='自定义' or settings.get('pomodoro_card',False)) and not private:
+            with performance.snapshot(path, "widget focus") as focus_db:
+                card['focus']=pomodoro_today(focus_db,ledger.now())
+        card.update(options=card_options.preferences(),icons=card_options.icons(card['apps']),
+                    work=day.cats['工作']/1000,
+                    previous=[prior.total/1000,prior.cats['学习']/1000,prior.cats['工作']/1000],
+                    limit=result['limit'] if settings.get('sedentary_enabled',True) else 0)
+        if mode=='自定义':
+            opts=card['options']
+            opts['custom']=True
+            opts['主题']=opts['layout']['theme']
+            opts['透明度']=opts['layout']['opacity']
+            opts['主指标']='屏幕时间'
+        return result
+    if private or mode not in ('学习','综合'):
+        return result
+    category='学习' if mode=='学习' else '工作'
     k=activity.day_label()
     current=performance.daily(path,[k])[k]
     result.update(name=category,ms=current.cats[category],goal='')

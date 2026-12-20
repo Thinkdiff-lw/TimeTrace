@@ -1,5 +1,6 @@
 """Read-only projections for date navigation and daily reports."""
 import json
+import logging
 import sqlite3
 import os
 import time
@@ -16,10 +17,17 @@ from activity_data import day_bounds_ms, hour_slices, day_label, offset
 
 
 @contextmanager
-def snapshot(path):
+def snapshot(path, feature="report"):
     with closing(sqlite3.connect(Path(path).resolve().as_uri()+'?mode=ro',uri=True)) as db:
         db.execute('BEGIN')
-        yield db
+        started = time.perf_counter()
+        try:
+            yield db
+        finally:
+            db.rollback()
+            elapsed = time.perf_counter() - started
+            if elapsed >= 2:
+                logging.getLogger("timetrace").warning("Slow read snapshot: %s %.2fs", feature, elapsed)
 
 
 _date_cache={}
@@ -29,7 +37,7 @@ _dates_lock=threading.Lock()
 def dates(path):
     if not os.path.exists(path):
         return []
-    with _dates_lock,snapshot(path) as db:
+    with _dates_lock,snapshot(path, "date index") as db:
         stamp,tail=token(db,path)
         if stamp is not None:
             last=db.execute("SELECT start_ts,end_ts,active_ms,app,domain FROM activity WHERE id=?",(tail,)).fetchone()
@@ -136,7 +144,7 @@ def trend_totals(path,labels):
 def _statistics(path,labels,metric,trend):
     if not labels or not os.path.exists(path):
         return {k:Counter() for k in labels} if trend else []
-    with snapshot(path) as db:
+    with snapshot(path, "category trend" if trend else "heat map") as db:
         version,tail=token(db,path)
         pending=write_buffer.position(db)
         if version is not None:
@@ -358,7 +366,7 @@ def daily(path,labels,cache=True):
     if not os.path.exists(path):
         return {d:Day() for d in labels}
     lo,hi=day_bounds_ms(labels[0])[0],day_bounds_ms(labels[-1])[1]
-    with _lock,snapshot(path) as db:
+    with _lock,snapshot(path, "daily totals") as db:
         if cache:
             try:
                 key,tail=token(db,path)
@@ -467,7 +475,7 @@ def window(path,date,start=None,end=None,pixels=500,offset=None,limit=20):
         else:
             result['bins']=[]
         return result
-    with snapshot(path) as db:
+    with snapshot(path, "timeline") as db:
         rows=_segments(db,path,a,b)
         result.update(count=len(rows),ms=sum(r[4] for r in rows))
         if detail:

@@ -60,7 +60,10 @@ def backup(root,dest,*,stage=None,when=None):
             raise ValueError('自动备份暂存目录异常')
         config={name:(root/name).read_bytes() for name in FILES[1:] if (root/name).exists()}
         with readonly(root/'activity.db') as src,closing(sqlite3.connect(folder/'activity.db')) as dst:
-            src.backup(dst)
+            src.backup(dst, pages=256)
+            # Distribute one self-contained file, even for a live WAL source.
+            if dst.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+                raise RuntimeError("备份数据库未能转换为独立文件")
         for name,data in config.items():
             (folder/name).write_bytes(data)
         # These live samples are atomically published, not settings edits.
@@ -114,6 +117,17 @@ def restore(root,folder,token,swap=os.replace,migrate=False):
         meta=verify(folder)
         if ledger.digest(meta)!=token:
             raise ValueError('预览后备份已变化')
+        # Read-only previews can leave WAL sidecars. Let SQLite checkpoint
+        # and close them under the startup locks before swapping any files.
+        live = root/'activity.db'
+        if live.is_file() and not (root/'activity.db-journal').exists():
+            try:
+                with closing(sqlite3.connect(live, timeout=.5)) as db:
+                    if db.execute("PRAGMA journal_mode").fetchone()[0] == "wal":
+                        if db.execute("PRAGMA journal_mode=DELETE").fetchone()[0] != "delete":
+                            raise ValueError('数据库仍在使用，无法恢复')
+            except sqlite3.Error as exc:
+                raise ValueError('数据库仍在使用或需要恢复日志') from exc
         if any((root/('activity.db'+suffix)).exists() for suffix in ('-wal','-shm','-journal')):
             raise ValueError('数据库仍在使用或需要恢复日志')
         safety=backup(root,root/'恢复前备份')

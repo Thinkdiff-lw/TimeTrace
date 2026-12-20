@@ -9,11 +9,62 @@ import app
 import runtime
 import tracker
 import write_buffer
+import card_options
+import performance
+import work
+import snapshots
+from pathlib import Path
+from contextlib import closing
 
 
 class Stability(unittest.TestCase):
     setUp = fixtures.RegressionTests.setUp
     tearDown = fixtures.RegressionTests.tearDown
+
+    def test_widget_releases_reader_before_nested_query_and_icons(self):
+        self.conn.execute("PRAGMA busy_timeout=100")
+        start = 1800000100000
+        seg = tracker.Segment(self.conn, "sample.exe", "fixture", start_ts=start)
+        calls = []
+        daily = performance.daily
+        def record():
+            calls.append(True)
+            seg.tick(True, start+1000*len(calls), 1000, buffered=True)
+            write_buffer.flush(self.conn, retry=False)
+        def totals(*args):
+            record()
+            return daily(*args)
+        def icons(apps):
+            record()
+            return {}
+        with patch.object(performance, "daily", totals), patch.object(card_options, "icons", icons):
+            work.widget(tracker.DB_PATH, {"health":"running"}, "大号")
+        self.assertEqual(self.conn.execute("SELECT active_ms FROM activity").fetchall(), [(2000,)])
+
+    def test_wal_pinned_report_and_portable_backup(self):
+        self.assertTrue(tracker.enable_concurrent_reads(self.conn))
+        self.conn.execute("PRAGMA busy_timeout=100")
+        start = 1800000100000
+        seg = tracker.Segment(self.conn, "sample.exe", "fixture", start_ts=start)
+        with performance.snapshot(tracker.DB_PATH) as report:
+            sql = "SELECT active_ms FROM activity"
+            self.assertEqual(report.execute(sql).fetchone()[0], 0)
+            for i in range(1, 16):
+                seg.tick(True, start+1000*i, 1000, buffered=True)
+            self.assertEqual(report.execute(sql).fetchone()[0], 0)
+            self.assertEqual(self.conn.execute(sql).fetchone()[0], 15000)
+            result = snapshots.backup(self.folder, self.folder/"snapshot")
+        folder = Path(result["path"])
+        self.assertEqual(snapshots.verify(folder)["counts"], [1, 15000])
+        with closing(sqlite3.connect(folder/"activity.db")) as copy:
+            self.assertEqual(copy.execute("PRAGMA journal_mode").fetchone()[0], "delete")
+        self.assertFalse((folder/"activity.db-wal").exists())
+        self.conn.close()
+        try:
+            snapshots.restore(self.folder, folder, snapshots.preview(self.folder,folder)["token"])
+        finally:
+            self.conn = sqlite3.connect(tracker.DB_PATH)
+        self.assertEqual(self.conn.execute(sql).fetchone()[0], 15000)
 
     def test_startup_intent(self):
         intent = self.folder / "intent"

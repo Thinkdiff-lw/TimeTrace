@@ -708,6 +708,7 @@ def main():
                 import work
                 from contextlib import closing
                 with closing(tracker.init_db()) as startup, startup:
+                    tracker.enable_concurrent_reads(startup)
                     work.restart(startup)
                     saved=tracker.ledger.config(startup)
                     widget_key=saved.get('widget_key')

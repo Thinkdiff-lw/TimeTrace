@@ -39,6 +39,25 @@ DATA_DIR = paths.data_dir()
 DB_PATH = os.path.join(DATA_DIR, "activity.db")
 
 
+def enable_concurrent_reads(db):
+    """Called once on the desktop's local database before starting readers."""
+    import logging
+    import ctypes
+    from pathlib import Path
+    log = logging.getLogger("timetrace")
+    path = write_buffer.path_of(db)
+    if not path or (os.name == "nt" and ctypes.windll.kernel32.GetDriveTypeW(Path(path).anchor) != 3):
+        log.warning("Skipping WAL outside a fixed local drive")
+        return False
+    try:
+        mode = db.execute("PRAGMA journal_mode=WAL").fetchone()[0]
+    except sqlite3.OperationalError:
+        log.warning("Could not switch recorder database to WAL", exc_info=True)
+        return False
+    log.info("Recorder database journal mode: %s", mode)
+    return mode.lower() == "wal"
+
+
 def init_db() -> sqlite3.Connection:
     os.makedirs(DATA_DIR, exist_ok=True)
     fresh = not os.path.exists(DB_PATH) and not os.path.exists(settings.SETTINGS_PATH)
