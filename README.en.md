@@ -4,11 +4,11 @@
 
 TimeTrace tracks how long you spend in each foreground app. A desktop widget shows your screen time, most-used apps, and how long you’ve been at your desk since your last break. No account is required. Your activity stays on your PC by default.
 
-[Download for Windows x64](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.1/TimeTrace-Setup-2.0.1.exe) · [Browser extension](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.1/TimeTrace-Reporter.zip) · [Releases and checksums](https://github.com/Thinkdiff-lw/TimeTrace/releases)
+[Download for Windows x64](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.2/TimeTrace-Setup-2.0.2.exe) · [Browser extension](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.2/TimeTrace-Reporter.zip) · [Releases and checksums](https://github.com/Thinkdiff-lw/TimeTrace/releases)
 
 **Feedback**  [Report a bug](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=feature.yml) · [Ask a question](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=question.yml) · [Search issues](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)
 
-**Version 2.0.1** supports English and Simplified Chinese. Open **Settings → Language** to switch. The interface reloads and your records stay intact. [Read the English guide](docs/guide.en.md).
+**Version 2.0.2** supports English and Simplified Chinese. Open **Settings → Language** to switch. The interface reloads and your records stay intact. [Read the English guide](docs/guide.en.md).
 
 <p align="center">
   <a href="docs/images/today.png"><img src="docs/images/today.png" width="61%" alt="Today dashboard showing 6 hours 26 minutes of screen time and 75% of the daily study goal"></a>
@@ -19,7 +19,7 @@ In this example, **6 hours 26 minutes** is the day’s total screen time. **38 m
 
 ## Quick start
 
-1. **Install.** You’ll need 64-bit Windows, .NET Framework 4.x, and the Microsoft Edge WebView2 Runtime. The installer is unsigned. Compare the SHA-256 hash of `TimeTrace-Setup-2.0.1.exe` with `SHA256SUMS.txt` on the release page, then run the installer and choose a folder you can write to.
+1. **Install.** You’ll need 64-bit Windows, .NET Framework 4.x, and the Microsoft Edge WebView2 Runtime. The installer is unsigned. Compare the SHA-256 hash of `TimeTrace-Setup-2.0.2.exe` with `SHA256SUMS.txt` on the release page, then run the installer and choose a folder you can write to.
 2. **Start tracking.** Open `TimeTrace-Desktop.exe` in the installation folder. Review your privacy settings under **Settings → Advanced settings**. Use a few apps, then open **今日** (Today) to see your activity.
 3. **Use the widget.** Double-click it to open the dashboard. Right-click it to change its size, theme, or main metric. If it’s hidden, right-click the system tray icon and select **显示桌面卡片** (Show desktop widget).
 4. **Quit when you’re done.** Closing the main window leaves tracking active. To stop the app, right-click its system tray icon and select **退出** (Exit).

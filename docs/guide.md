@@ -4,14 +4,14 @@
 
 **问题与建议**  [报告故障](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=bug.yml) · [功能建议](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=feature.yml) · [使用求助](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=question.yml) · [搜索已有反馈](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)
 
-适用于 Windows 桌面版 2.0.0，包含设备迁移、备份管理及应用内更新。下文的时间、活动和界面截图均使用模拟数据。
+适用于 Windows 桌面版 2.0.2，包含设备迁移、备份管理及应用内更新。下文的时间、活动和界面截图均使用模拟数据。
 
 <a id="install"></a>
 ## 1. 安装、启动与退出
 
-打开 [Releases](https://github.com/Thinkdiff-lw/TimeTrace/releases)，在 Assets 中下载 **TimeTrace-Setup-2.0.0.exe**。页面上的 Source code 是开发用源码。电脑需有 .NET Framework 4.x 和 Microsoft Edge WebView2 运行时。
+打开 [Releases](https://github.com/Thinkdiff-lw/TimeTrace/releases)，在 Assets 中下载 **TimeTrace-Setup-2.0.2.exe**。页面上的 Source code 是开发用源码。电脑需有 .NET Framework 4.x 和 Microsoft Edge WebView2 运行时。
 
-1. 可同时下载 SHA256SUMS.txt。在安装包目录打开 PowerShell，运行 `Get-FileHash .\TimeTrace-Setup-2.0.0.exe`，核对同名文件的 SHA-256。若不一致请停止安装。此版本没有数字签名。
+1. 可同时下载 SHA256SUMS.txt。在安装包目录打开 PowerShell，运行 `Get-FileHash .\TimeTrace-Setup-2.0.2.exe`，核对同名文件的 SHA-256。若不一致请停止安装。此版本没有数字签名。
 2. 新装时可选择默认用户目录，或其他可写文件夹。升级时先在旧版创建备份，从托盘退出，再选包含旧版 EXE 和 data 子目录的文件夹。
 3. 安装完成后，双击该目录里的 `TimeTrace-Desktop.exe`。默认用户目录可以从资源管理器地址栏输入 `%LOCALAPPDATA%\TimeTrace` 打开。
 4. 进入「设置 → 常规设置」核对版本。建议先检查[隐私级别](#privacy)。正常使用几分钟后，在「今日」检查时长，在「记录」确认有新片段。
