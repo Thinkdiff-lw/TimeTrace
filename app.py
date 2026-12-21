@@ -529,13 +529,46 @@ def _sedentary_loop(icon):
     last_snapshot = None
     last_publish = 0.0
     history_dirty = False
-    day = activity_data.day_label()
+    day = activity_data.day_label(_time.time() * 1000)
     longest_s, breaks, alerts = _resume(hist, day)  # 重启后续上今天已有统计
-    sit_s = 0.0          # 连坐计时归零：软件曾关闭，连续性已中断
+    sit_s = 0.0
     away_since = None
     last_check = _time.monotonic()
     rested = False
     next_alert_s = None   # 下一次提醒的连坐秒数阈值；None 表示按"久坐上限"来
+    reminder = getattr(desktop, 'reminder', None)
+
+    def _deadline(now, wall):
+        until = getattr(reminder, 'until', 0)
+        return round(wall + until - now, 3) if until else None
+
+    # The monotonic clock belongs to the running session. Only persist wall
+    # timestamps and sampled activity, never credit the time we were closed.
+    try:
+        import math
+        saved = json.loads(Path(stats_path).read_text(encoding="utf-8"))
+        wall = _time.time()
+        gap = wall - float(saved["updated"])
+        prior = float(saved["sit_s"])
+        limit = float(settings.get("sedentary_break_minutes", 5)) * 60
+        if saved["date"] == day and 0 <= gap < limit and 0 < prior <= 90000:
+            away = saved.get("away_at")
+            absent = wall - float(away) if away is not None else gap
+            threshold = saved.get("next_alert_s")
+            deadline = saved.get("remind_at")
+            if threshold is not None and not 0 < float(threshold) <= 180000:
+                raise ValueError("Invalid alert threshold")
+            if deadline is not None and not math.isfinite(float(deadline)):
+                raise ValueError("Invalid reminder deadline")
+            if math.isfinite(absent) and absent >= 0:
+                sit_s = prior
+                away_since = last_check - absent
+                if threshold is not None:
+                    next_alert_s = float(threshold)
+                if reminder and deadline is not None and settings.get("sedentary_enabled", True):
+                    reminder.until = last_check + max(0, float(deadline) - wall)
+    except (OSError, ValueError, TypeError, KeyError, OverflowError):
+        pass  # First run, incomplete or unreadable snapshot.
     while not stop_event.is_set():
         try:
             now = _time.monotonic()
@@ -624,13 +657,23 @@ def _sedentary_loop(icon):
                 except OSError:
                     logging.getLogger("timetrace").debug("久坐历史写入失败", exc_info=True)
             # Keep unchanged idle snapshots fresh well inside the 60-second stale limit.
-            snapshot = dict(entry, date=day, sit_s=sit_s)
+            snapshot = dict(entry, date=day, sit_s=sit_s, next_alert_s=next_alert_s,
+                            away_at=round(sampled_at - (now-away_since), 3) if sit_s and away_since is not None else None,
+                            remind_at=_deadline(now, sampled_at))
             if snapshot != last_snapshot or not 0 <= sampled_at - last_publish < 25:
                 _publish(stats_path, dict(snapshot, updated=sampled_at))
                 last_snapshot, last_publish = snapshot, sampled_at
         except Exception:
             pass
-        stop_event.wait(SEDENTARY_INTERVAL)
+        if stop_event.wait(SEDENTARY_INTERVAL) and last_snapshot is not None:
+            # A snooze can be selected between the last sample and tray exit.
+            wall = _time.time()
+            try:
+                _publish(stats_path, dict(last_snapshot, updated=wall,
+                                          remind_at=_deadline(_time.monotonic(), wall)))
+            except OSError:
+                logging.getLogger("timetrace").warning("Could not save sitting state on exit")
+            break
 
 
 _last_export_date = None

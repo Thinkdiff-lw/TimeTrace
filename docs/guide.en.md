@@ -1,6 +1,6 @@
 # TimeTrace 2.0 for Windows
 
-[English home](../README.en.md) · [中文手册](guide.md) · [Download the installer](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.3/TimeTrace-Setup-2.0.3.exe)
+[English home](../README.en.md) · [中文手册](guide.md) · [Download the installer](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.5/TimeTrace-Setup-2.0.5.exe)
 
 **Feedback**  [Report a bug](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=bug.yml) · [Suggest a feature](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=feature.yml) · [Ask a question](https://github.com/Thinkdiff-lw/TimeTrace/issues/new?template=question.yml) · [Search issues](https://github.com/Thinkdiff-lw/TimeTrace/issues?q=is%3Aissue)
 
@@ -8,8 +8,8 @@ The light-theme screenshots show simulated activity in the Chinese interface. Ch
 
 ## Install and update
 
-1. Use 64-bit Windows with .NET Framework 4.x and Microsoft Edge WebView2 Runtime. Download the installer and SHA256SUMS.txt from the [release](https://github.com/Thinkdiff-lw/TimeTrace/releases/tag/v2.0.3). The installer is unsigned.
-2. Run `Get-FileHash .\TimeTrace-Setup-2.0.3.exe` in PowerShell in your download folder. Compare the entire SHA-256 value with the installer line. Stop if they differ.
+1. Use 64-bit Windows with .NET Framework 4.x and Microsoft Edge WebView2 Runtime. Download the installer and SHA256SUMS.txt from the [release](https://github.com/Thinkdiff-lw/TimeTrace/releases/tag/v2.0.5). The installer is unsigned.
+2. Run `Get-FileHash .\TimeTrace-Setup-2.0.5.exe` in PowerShell in your download folder. Compare the entire SHA-256 value with the installer line. Stop if they differ.
 3. Choose a writable folder. Open **TimeTrace-Desktop.exe**, check privacy settings and use a few apps. Closing the main window leaves tracking active. Right-click the tray icon and choose **Exit** to stop.
 4. If upgrading manually, back up first, exit the old app and choose the folder containing the existing EXE. Cancel if the installer cannot find your history. Keep the data folder beside the EXE.
 5. In General settings, choose **Check for updates**. Daily GitHub checks are optional and off by default. End any running or paused timer before installing. The updater checks size and SHA-256 before restarting.
@@ -95,7 +95,7 @@ Check advanced settings before collecting sensitive activity. Exclude selected a
 <a id="browser"></a>
 ## Browser extension
 
-For site-level tracking, extract [TimeTrace Reporter](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.3/TimeTrace-Reporter.zip). Open `edge://extensions` or `chrome://extensions`, enable developer mode and load the unpacked folder containing manifest.json. The extension sends the active tab title and URL to the local app on 127.0.0.1:7600. Leave it uninstalled if you only need application totals.
+For site-level tracking, extract [TimeTrace Reporter](https://github.com/Thinkdiff-lw/TimeTrace/releases/download/v2.0.5/TimeTrace-Reporter.zip). Open `edge://extensions` or `chrome://extensions`, enable developer mode and load the unpacked folder containing manifest.json. The extension sends the active tab title and URL to the local app on 127.0.0.1:7600. Leave it uninstalled if you only need application totals.
 
 <a id="faq"></a>
 ## FAQ

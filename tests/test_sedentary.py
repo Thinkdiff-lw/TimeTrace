@@ -25,10 +25,10 @@ def sitting():
 
 
 class SedentaryTests(unittest.TestCase):
-    def run_samples(self, samples, start=None, **overrides):
+    def run_samples(self, samples, start=None, folder=None, on_exit=None, **overrides):
         root = Path(__file__).parent / "artifacts"
         root.mkdir(exist_ok=True)
-        folder = Path(tempfile.mkdtemp(prefix="sedentary-", dir=root))
+        folder = folder or Path(tempfile.mkdtemp(prefix="sedentary-", dir=root))
         config = {"sedentary_break_minutes": 5, "sedentary_enabled": False,
                   "sedentary_minutes": 45, "sedentary_nag_minutes": 5}
         config.update(overrides)
@@ -42,6 +42,9 @@ class SedentaryTests(unittest.TestCase):
             # This also exposes any swallowed exception in the application loop.
             with (folder / "sedentary_stats.json").open(encoding="utf-8") as stream:
                 snapshots.append(json.load(stream))
+            if on_exit and index == len(samples)-1:
+                on_exit()
+                return True
             index += 1
 
         stop = Mock()
@@ -56,6 +59,51 @@ class SedentaryTests(unittest.TestCase):
              patch("time.monotonic", side_effect=lambda: samples[index][0]):
             app._sedentary_loop(icon)
         return snapshots, icon
+
+    def test_restart_preserves_sitting_without_crediting_downtime(self):
+        self.run_samples(sitting())
+        states,_ = self.run_samples([sample(90),sample(95)],folder=self.folder)
+        self.assertEqual([s["sit_s"] for s in states],[60,65])
+        states,_ = self.run_samples([sample(395)],folder=self.folder)
+        self.assertEqual(states[0]["sit_s"],0)
+        self.assertEqual(states[0]["longest_s"],65)
+
+    def test_restart_legacy_snapshot_and_invalid_values(self):
+        self.run_samples(sitting())
+        path = self.folder / "sedentary_stats.json"
+        old = json.loads(path.read_text())
+        for k in ("away_at","next_alert_s","remind_at"):
+            old.pop(k)
+        for change,expected in [({},60),({"date":"2026-12-12"},0),
+                                ({"updated":old["updated"]+60},0),({"sit_s":"bad"},0)]:
+            path.write_text(json.dumps(dict(old,**change)))
+            states,_ = self.run_samples([sample(75)],folder=self.folder)
+            self.assertEqual(states[0]["sit_s"],expected)
+
+    def test_restart_mid_lock_preserves_away_start(self):
+        self.run_samples(sitting()+[sample(t,False,True) for t in range(65,301,5)])
+        states,_ = self.run_samples([sample(365)],folder=self.folder)
+        self.assertEqual((states[0]["sit_s"],states[0]["breaks"]),(0,1))
+
+    def test_restart_does_not_repeat_alert(self):
+        opts=dict(sedentary_enabled=True,sedentary_minutes=1,sedentary_nag_minutes=1)
+        self.run_samples(sitting(),**opts)
+        states,icon=self.run_samples([sample(t) for t in range(80,141,5)],folder=self.folder,**opts)
+        self.assertEqual((states[0]["alerts"],states[-1]["alerts"]),(1,2))
+        self.assertEqual(icon.notify.call_count,1)
+
+    def test_exit_saves_latest_snooze_even_between_ticks(self):
+        from break_reminder import Reminder
+        owner=Mock(quitting=False)
+        owner.reminder=Reminder(owner)
+        with patch.object(app,"desktop",owner):
+            self.run_samples(sitting(),sedentary_enabled=True,
+                             on_exit=lambda:setattr(owner.reminder,"until",360))
+            owner.reminder=Reminder(owner)
+            owner.reminder.show=Mock(return_value=True)
+            self.run_samples([sample(t) for t in range(90,361,5)],folder=self.folder,
+                             sedentary_enabled=True)
+            owner.reminder.show.assert_called_once()
 
     def test_idle_publication_and_immediate_resume(self):
         writes=[]
