@@ -51,23 +51,36 @@ class Popup:
         user.GetAncestor.argtypes = [wt.HWND, wt.UINT]
         user.GetAncestor.restype = wt.HWND
         timer = Timer()
-        timer.Interval = 750
+        timer.Interval = 350
+        window = self.window
+        checked_revision = None
 
         def check(sender, event):
+            nonlocal checked_revision
             # Never show a dismissed prompt or raise the draggable countdown.
-            if (self.owner.quitting or not self.visible or self.timer
-                    or not user.IsWindowVisible(hwnd)):
+            if (self.owner.quitting or self.window is not window or not self.visible
+                    or self.timer or not user.IsWindowVisible(hwnd)):
                 return
+            revision = self.revision
+            if user.IsIconic(hwnd):
+                user.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
             rect = wt.RECT()
             if not user.GetWindowRect(hwnd, ctypes.byref(rect)):
                 return
-            point = wt.POINT((rect.left+rect.right)//2, (rect.top+rect.bottom)//2)
-            if user.GetWindowLongW(hwnd, -20) & WS_EX_TOPMOST:
-                above = user.WindowFromPoint(point)
-                if not above or user.GetAncestor(above, 2) == hwnd.value:  # GA_ROOT
+            # Reassert after the first native show/layout. A topmost flag alone
+            # doesn't tell whether another pinned window covers the buttons.
+            if checked_revision == revision and user.GetWindowLongW(hwnd, -20) & WS_EX_TOPMOST:
+                width, height = rect.right-rect.left, rect.bottom-rect.top
+                for x, y in ((2,2), (2,3), (1,3), (3,3), (2,1), (1,2), (3,2)):
+                    point = wt.POINT(rect.left+width*x//4, rect.top+height*y//4)
+                    above = user.WindowFromPoint(point)
+                    if above and user.GetAncestor(above, 2) != hwnd.value:  # GA_ROOT
+                        break
+                else:
                     return
-            user.SetWindowPos(hwnd, wt.HWND(HWND_TOPMOST), 0, 0, 0, 0,
-                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE)
+            if user.SetWindowPos(hwnd, wt.HWND(HWND_TOPMOST), 0, 0, 0, 0,
+                                 SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE):
+                checked_revision = revision
 
         timer.Tick += check
         native.Disposed += lambda sender, event: timer.Dispose()
@@ -117,7 +130,7 @@ class Popup:
             self.window = self.owner.webview.create_window(
                 'TimeTrace · '+self.page.title(), self.owner.url+'/'+self.page+'.html', js_api=PopupAPI(self),
                 width=width, height=height, min_size=(180,48), x=x, y=y,
-                resizable=False, frameless=True, easy_drag=False, on_top=True,
+                resizable=False, frameless=True, easy_drag=False, on_top=True, focus=self.page!='break',
                 shadow=False, hidden=True, transparent=self.page=='break',
                 background_color='#000000' if self.page=='break' else '#ffffff', text_select=False)
             self.window.events.closing += self._closing
@@ -151,11 +164,11 @@ class Popup:
             self.owner._round_widget_window(hwnd, card_width=width,
                                             capsule=268 if skin == 'pill' else None)
         self.owner._post_script(win, 'void 0', True)
-        user.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE
+        user.ShowWindow(hwnd, 4)  # SW_SHOWNOACTIVATE restores the WinForms window.
         if self.page == 'break' and skin != 'timer':
-            from desktop_window import HWND_TOPMOST, SWP_NOMOVE, SWP_NOSIZE, SWP_NOACTIVATE
-            if not user.SetWindowPos(hwnd, wt.HWND(HWND_TOPMOST), 0, 0, 0, 0,
-                                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE):
+            from desktop_window import HWND_TOPMOST, SWP_NOACTIVATE
+            # Reapply monitor coordinates after Windows restores the hidden form.
+            if not user.SetWindowPos(hwnd, wt.HWND(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE):
                 raise ctypes.WinError()
         self.visible = True
 

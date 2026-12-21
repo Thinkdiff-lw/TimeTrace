@@ -338,6 +338,40 @@ def checks():
             assert not reminder.due(time.monotonic()+minutes*60-10,False,True)
             assert reminder.due(time.monotonic()+minutes*60+1,False,False)
             reminder.due(time.monotonic(),True,False)
+        # A real snooze outlives the hidden form's 12-second retirement.
+        assert reminder.show(45,skin='center')
+        old_window=reminder.window
+        popup("document.getElementById('later').click();document.querySelector('#choices button').click()")
+        until(lambda:not reminder.visible)
+        deadline=reminder.until
+        assert deadline>time.monotonic()+290
+        time.sleep(12.5)
+        until(lambda:reminder.window is None)
+        assert reminder.due(deadline+1,False,False)
+        assert reminder.show(50,skin='center')
+        assert reminder.window is not old_window
+        popup=reminder.window.evaluate_js
+        handle=reminder.window.native.Handle.ToInt64()
+        time.sleep(1)
+        assert user.IsWindowVisible(handle) and pinned()
+        assert user.GetWindowRect(handle,ctypes.byref(rect))
+        x=(rect.left+rect.right)//2
+        y=rect.top+3*(rect.bottom-rect.top)//4
+        cover=user.CreateWindowExW(0x08000088,'BUTTON','Snooze cover',0x80000000,
+                                   x-50,y-18,100,36,0,0,0,None)
+        assert cover
+        try:
+            assert user.SetWindowPos(wt.HWND(cover),wt.HWND(-1),0,0,0,0,0x53)
+            assert at_center()==cover
+            until(lambda:at_center()==handle)
+            assert user.GetForegroundWindow()!=handle and pinned()
+        finally:
+            user.DestroyWindow(cover)
+        popup("document.getElementById('close').click()")
+        until(lambda:not reminder.visible)
+        time.sleep(1)
+        assert not user.IsWindowVisible(handle)
+        print('PASS snoozed center recreated, uncovered and dismissed',flush=True)
         reminder.show(45)
         popup("document.getElementById('later').click();document.querySelector('#choices button:last-child').click()")
         until(lambda:reminder.timer and popup("document.querySelector('main').className==='timer'"))
